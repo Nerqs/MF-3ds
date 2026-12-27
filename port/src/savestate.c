@@ -29,7 +29,7 @@
 #include <stdint.h>
 
 #define STATE_MAGIC "MFSTATE\0\0"
-#define STATE_VERSION 2
+#define STATE_VERSION 3
 
 // Bounds of the section, made by the linker.
 extern unsigned char __start_mf_state[];
@@ -52,7 +52,7 @@ typedef struct StateHeader {
     uint64_t ewramOffset;  // gPortEwram - module base
     uint64_t sectionOffset;
     uint64_t codeOffset;   // a function, Port_StateSave - module base
-    uint64_t codeHash;     // 3DS: of the whole code, as it is always at the same address
+    uint64_t stateId;      // 3DS: of what the state points to
     // Where things were when the state was saved (for relocation).
     uint64_t moduleBase;
     uint64_t romBase;
@@ -81,26 +81,19 @@ typedef struct ModuleRange {
 } ModuleRange;
 
 #ifdef __3DS__
-extern unsigned char __start__[], __end__[], __exidx_start[];
+extern unsigned char __start__[], __end__[];
 
 static ModuleRange Module(void)
 {
     return (ModuleRange){ 0, (uintptr_t)__start__, (uintptr_t)__end__ };
 }
 
-static uint64_t CodeHash(void)
-{
-    static uint32_t hash;
-
-    if (hash == 0) {
-        hash = 2166136261u;
-        for (const uint32_t* p = (const uint32_t*)__start__; p < (const uint32_t*)__exidx_start; p++)
-            hash = (hash ^ *p) * 16777619u;
-    }
-    return hash;
-}
+// Of the game's code and data, which are at the same place in every build that
+// has the same ones (platform/3ds/mf3ds.ld); the rest of the program may change.
+extern const unsigned long long gPortStateId;
+static uint64_t StateId(void) { return gPortStateId; }
 #else
-static uint64_t CodeHash(void) { return 0; }
+static uint64_t StateId(void) { return 0; }
 
 static int FindModule(struct dl_phdr_info* info, size_t size, void* data)
 {
@@ -151,11 +144,13 @@ static void FillHeader(StateHeader* h)
     h->headerSize = sizeof(*h);
     strncpy(h->region, Port_RomRegionName(), sizeof(h->region));
     h->sectionSize = (uint32_t)(__stop_mf_state - __start_mf_state);
+#ifndef __3DS__
     h->moduleSize = m.hi - m.lo;
+    h->codeOffset = (uintptr_t)&Port_StateSave - m.lo;
+#endif
     h->ewramOffset = (uintptr_t)gPortEwram - m.lo;
     h->sectionOffset = (uintptr_t)__start_mf_state - m.lo;
-    h->codeOffset = (uintptr_t)&Port_StateSave - m.lo;
-    h->codeHash = CodeHash();
+    h->stateId = StateId();
     h->moduleBase = m.lo;
     h->romBase = (uintptr_t)rom;
     h->romSize = romSize;
@@ -243,7 +238,7 @@ static PortStateResult Check(const uint8_t* buf, size_t size, StateHeader* saved
         saved->sectionSize != now->sectionSize || saved->moduleSize != now->moduleSize ||
         saved->ewramOffset != now->ewramOffset || saved->sectionOffset != now->sectionOffset ||
         (sizeof(void*) == 4 && saved->moduleBase != now->moduleBase) ||
-        saved->codeOffset != now->codeOffset || saved->codeHash != now->codeHash || saved->romSize != now->romSize)
+        saved->codeOffset != now->codeOffset || saved->stateId != now->stateId || saved->romSize != now->romSize)
         return PORT_STATE_OTHER_BUILD;
     return PORT_STATE_OK;
 }

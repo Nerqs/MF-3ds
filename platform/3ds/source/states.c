@@ -186,11 +186,6 @@ static void Scan(void)
     struct dirent* e;
 
     sCount = 0;
-    if (machine) {
-        // The first check reads the whole program: not while someone plays.
-        memset(machine, 0, Port_StateHeaderSize());
-        Port_StateCheck(machine, Port_StateHeaderSize());
-    }
     while (machine && dir && sCount < MAX_STATES && (e = readdir(dir)) != NULL) {
         FileHeader h;
         int id, end = 0;
