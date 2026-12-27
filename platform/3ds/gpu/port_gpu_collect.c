@@ -248,9 +248,14 @@ enum { VRAM_BYTES = 0x18000, VRAM_CHUNK_BYTES = 32, VRAM_CHUNKS = VRAM_BYTES / V
 enum {
     CLOSE_UP_VRAM = 0x9000, CLOSE_UP_BYTES = 0x2000, CLOSE_UP_EWRAM = 0x1E000,
     CLOSE_UP_GFX_END = 0xE000, /* where its graphics end; the room's tiles from 0xB000 are not kept */
-    TILE_CHUNKS = VRAM_CHUNKS + CLOSE_UP_BYTES / VRAM_CHUNK_BYTES,
+    CLOSE_UP_END = VRAM_BYTES + CLOSE_UP_BYTES,
+    /* Metroid Fusion: tiles made this frame for the sprites with mosaic (CollectMosaicSprite). */
+    MOSAIC_BYTES = 0x6000,
+    TILE_CHUNKS = (CLOSE_UP_END + MOSAIC_BYTES) / VRAM_CHUNK_BYTES,
     TILE_GONE = 0x7FFFFFE0, /* an offset that reads as a transparent tile */
 };
+static uint32_t sMosaicTiles[MOSAIC_BYTES / 4];
+static uint32_t sMosaicUsed; /* bytes of sMosaicTiles taken this frame */
 static uint32_t sVramShadow[(VRAM_BYTES + CLOSE_UP_BYTES) / 4];
 static uint32_t sChunkStamp[TILE_CHUNKS];   /* frame the chunk last changed in */
 static uint8_t sChunkOpaque[TILE_CHUNKS];   /* any non-zero byte (colour index) */
@@ -267,6 +272,7 @@ static void VramDiffBeginFrame(void) {
     const bool first = (sFrameStamp == 0);
     ++sFrameStamp;
     sChunksChangedNow = 0;
+    sMosaicUsed = 0;
     const uint32_t* cur = (const uint32_t*)gVram;
     uint32_t* old = sVramShadow;
     for (int c = 0; c < VRAM_CHUNKS; ++c, cur += 8, old += 8) {
@@ -294,7 +300,7 @@ static void VramDiffBeginFrame(void) {
     }
     if (!sCloseUpTileBgs) return;
     cur = (const uint32_t*)(gEwram + CLOSE_UP_EWRAM);
-    for (int c = VRAM_CHUNKS; c < TILE_CHUNKS; ++c, cur += 8, old += 8) {
+    for (int c = VRAM_CHUNKS; c < CLOSE_UP_END / VRAM_CHUNK_BYTES; ++c, cur += 8, old += 8) {
         const uint32_t diff = (cur[0] ^ old[0]) | (cur[1] ^ old[1]) | (cur[2] ^ old[2]) | (cur[3] ^ old[3]) |
                               (cur[4] ^ old[4]) | (cur[5] ^ old[5]) | (cur[6] ^ old[6]) | (cur[7] ^ old[7]);
         if (diff == 0 && sChunkStamp[c] != 0) continue;
@@ -316,6 +322,7 @@ static inline uint32_t BgTileOffset(int bg, uint32_t byteOffset) {
 /* The bytes of the tile at `byteOffset` (from BgTileOffset, or a plain VRAM offset). */
 static inline const uint8_t* TileBytes(uint32_t byteOffset) {
     if (byteOffset < VRAM_BYTES) return gVram + byteOffset;
+    if (byteOffset >= CLOSE_UP_END) return (const uint8_t*)sMosaicTiles + (byteOffset - CLOSE_UP_END);
     return gEwram + CLOSE_UP_EWRAM + (byteOffset - VRAM_BYTES);
 }
 
@@ -2624,6 +2631,92 @@ static void CollectHazeBg3(void) {
  * texture flip both mirror, matching hardware). Affine OBJs (attr0 bit8) are
  * handled below via a per-subtile rotation+scale decomposition -- see the
  * comment further down. */
+/* Metroid Fusion: a sprite with mosaic (the X parasites while they form), as
+ * it looks on the screen: every block of blockW x blockH screen pixels shows
+ * the texel under its top left corner. It is drawn into tiles of our own,
+ * already flipped, rotated and scaled, which then go the usual way. False if
+ * there is no room left for them. */
+typedef struct {
+    int x, y, width, height, boundsWidth, boundsHeight;
+    bool affine, bpp8, hflip, vflip, obj1D;
+    int pa, pb, pc, pd;
+    uint32_t baseTile;
+} MosaicSprite;
+
+static uint8_t MosaicTexel(const MosaicSprite* s, int sx, int sy) {
+    int tx = sx, ty = sy;
+    if (s->affine) {
+        const int rx = sx - s->boundsWidth / 2, ry = sy - s->boundsHeight / 2;
+        tx = ((s->pa * rx + s->pb * ry) >> 8) + s->width / 2;
+        ty = ((s->pc * rx + s->pd * ry) >> 8) + s->height / 2;
+        if (tx < 0 || tx >= s->width || ty < 0 || ty >= s->height) return 0;
+    } else {
+        if (s->hflip) tx = s->width - 1 - tx;
+        if (s->vflip) ty = s->height - 1 - ty;
+    }
+    const uint32_t step = s->bpp8 ? 2u : 1u;
+    const uint32_t row = s->obj1D ? (uint32_t)(s->width / 8) * step : 32u;
+    const uint32_t tile = (s->baseTile + (uint32_t)(ty >> 3) * row + (uint32_t)(tx >> 3) * step) & 0xFFFFu;
+    const uint32_t at = 0x10000u + tile * 32u + (uint32_t)(ty & 7) * (s->bpp8 ? 8u : 4u) + (uint32_t)((tx & 7) >> (s->bpp8 ? 0 : 1));
+    if (at >= VRAM_BYTES) return 0;
+    const uint8_t v = PortGpu_GbaByte(gVram, at);
+    return s->bpp8 ? v : (tx & 1) ? (uint8_t)(v >> 4) : (uint8_t)(v & 0x0Fu);
+}
+
+static bool CollectMosaicSprite(const MosaicSprite* s, int blockW, int blockH, int palBank, BrightAdjust brightAdjust,
+                                int sortKey, int depthTier, bool blendAlpha, WindowVis winVis) {
+    const uint32_t tileBytes = s->bpp8 ? 64u : 32u;
+    const int cols = s->boundsWidth / 8, rows = s->boundsHeight / 8;
+    if (sMosaicUsed + (uint32_t)(cols * rows) * tileBytes > MOSAIC_BYTES) return false;
+    for (int row = 0; row < rows; ++row) {
+        const int top = s->y + row * 8;
+        if (top <= -8 || top >= 160) continue;
+        for (int col = 0; col < cols; ++col) {
+            const int left = s->x + col * 8;
+            if (left <= -8 || left >= 240) continue;
+            uint8_t made[64] __attribute__((aligned(4))) = { 0 };
+            for (int py = 0; py < 8; ++py) {
+                const int line = top + py;
+                const int sy = line - (line < 0 ? 0 : line % blockH) - s->y;
+                uint8_t* out = &made[py * (s->bpp8 ? 8 : 4)];
+                if (sy < 0 || line < 0) continue;
+                if (py > 0 && line % blockH != 0) { /* the same block as the line above */
+                    memcpy(out, out - (s->bpp8 ? 8 : 4), s->bpp8 ? 8 : 4);
+                    continue;
+                }
+                uint8_t texel = 0;
+                for (int px = 0; px < 8; ++px) {
+                    const int x = left + px;
+                    if (x < 0) continue;
+                    const int off = x % blockW;
+                    if (off == 0 || px == 0 || x == 0) {
+                        const int sx = x - off - s->x;
+                        texel = sx < 0 ? 0 : MosaicTexel(s, sx, sy);
+                    }
+                    if (s->bpp8) out[px] = texel;
+                    else out[px >> 1] |= (uint8_t)(texel << ((px & 1) * 4));
+                }
+            }
+            const uint32_t offset = CLOSE_UP_END + sMosaicUsed;
+            uint8_t* tile = (uint8_t*)sMosaicTiles + sMosaicUsed;
+            sMosaicUsed += tileBytes;
+            for (uint32_t c = 0; c < tileBytes / VRAM_CHUNK_BYTES; ++c) {
+                const uint32_t chunk = offset / VRAM_CHUNK_BYTES + c;
+                const uint32_t* w = (const uint32_t*)&made[c * VRAM_CHUNK_BYTES];
+                if (sChunkStamp[chunk] != 0 && memcmp(tile + c * VRAM_CHUNK_BYTES, w, VRAM_CHUNK_BYTES) == 0) continue;
+                memcpy(tile + c * VRAM_CHUNK_BYTES, w, VRAM_CHUNK_BYTES);
+                sChunkStamp[chunk] = sFrameStamp;
+                sChunkOpaque[chunk] = (w[0] | w[1] | w[2] | w[3] | w[4] | w[5] | w[6] | w[7]) != 0;
+            }
+            if (!TileHasOpaquePixel(offset, s->bpp8)) continue;
+            const int slot = GetOrDecodeTileSlot(offset, s->bpp8, (const uint16_t*)gObjPltt, palBank, false, false, true,
+                                                 brightAdjust);
+            PushItem(slot, (float)left, (float)top, sortKey, depthTier, blendAlpha, winVis, false);
+        }
+    }
+    return true;
+}
+
 static void CollectSprite(int oamIndex, bool obj1D) {
     const uint16_t* oam = (const uint16_t*)gOamMem;
     uint16_t attr0 = oam[oamIndex * 4 + 0];
@@ -2716,7 +2809,8 @@ static void CollectSprite(int oamIndex, bool obj1D) {
      * BLDCNT bit4 / bits 6-7 say (GBATEK). The Mother Brain eye is 16 such
      * sprites over Samus on the elevator (BG1) and the eye glow (BG0);
      * without this they draw opaque and hide both behind a solid blob. */
-    bool objSemiTransparent = (objMode == 1);
+    /* With no second target at all there is nothing to blend with (power bomb). */
+    bool objSemiTransparent = (objMode == 1) && (sIoBldcnt & 0x3F00u) != 0u;
 #ifdef PORT_DEBUG_TOOLS_ACTIVE
     if (objSemiTransparent) { ++sDiagSemiTransColl; sDiagSemiTransX = x; sDiagSemiTransOam = oamIndex; }
     if (isAffine) ++sDiagAffineColl;
@@ -2878,6 +2972,23 @@ static void CollectSprite(int oamIndex, bool obj1D) {
          * Priority 0/1 keeps tier 4's tuned -0.8f (Samus, enemies,
          * particles); 2 and 3 map to the new intermediate tiers. */
         depthTier = PortStereoDepth_ObjTier(&sDepthState, priority);
+    }
+    const int mosaicW = (gIoMem[0x4D] & 0x0F) + 1, mosaicH = (gIoMem[0x4D] >> 4) + 1;
+    /* Outside of play, scaled and rotated sprites too: the big ones of the
+     * cutscenes show the seams between their tiles as separate quads. */
+    const bool mosaicOn = (attr0 & 0x1000u) && (mosaicW > 1 || mosaicH > 1);
+    if (mosaicOn || (isAffine && !gMfInPlay)) {
+        MosaicSprite s = { x, y, width, height, boundsWidth, boundsHeight, isAffine, bpp8, hflip, vflip, obj1D,
+                           0x100, 0, 0, 0x100, baseTile };
+        if (isAffine) {
+            const int group = (int)((attr1 >> 9) & 0x1Fu);
+            s.pa = (int16_t)oam[(group * 4 + 0) * 4 + 3];
+            s.pb = (int16_t)oam[(group * 4 + 1) * 4 + 3];
+            s.pc = (int16_t)oam[(group * 4 + 2) * 4 + 3];
+            s.pd = (int16_t)oam[(group * 4 + 3) * 4 + 3];
+        }
+        if (CollectMosaicSprite(&s, mosaicOn ? mosaicW : 1, mosaicOn ? mosaicH : 1, palBank, brightAdjust, sortKey, depthTier, blendAlpha, rectWinVis))
+            return;
     }
     for (int ty = 0; ty < tilesH; ++ty) {
         for (int tx = 0; tx < tilesW; ++tx) {
@@ -3124,32 +3235,7 @@ bool Port_GpuRenderer_CanRenderFrame(void) {
             if ((dispcnt & (1u << (8 + bg))) && ((bgcnt >> 6) & 1u)) REJECT("mosaic BG");
         }
     }
-    if ((mosaic >> 8) != 0u) {
-        /* OBJ mosaic (attr0 bit12, GBATek 6.4.4): the header comment above
-         * has always claimed this falls back alongside BG mosaic, but until
-         * now nothing here actually looked at individual sprites' mosaic
-         * bit -- only BGCNT's per-BG mosaic enable (restored above) was
-         * checked. Any sprite using OBJ mosaic
-         * (e.g. Kraid's head fading in via SPRITE_STATUS_MOSAIC during
-         * KRAID_POSE_GO_UP, src/sprites_ai/kraid.c's KraidInit) was
-         * silently drawn unmosaic'd by the GPU path below -- CollectSprite
-         * has no mosaic handling at all -- instead of falling back to the
-         * CPU rasterizer that renders it correctly. Confirmed via L+R+X
-         * memory dump during the Kraid fight: the un-mosaic'd GPU draw and
-         * a second, correctly-mosaic'd draw both landed on screen, reading
-         * as a duplicated "two heads" sprite. OBJ mosaic size lives in
-         * mosaic's high byte (bits 8-11 horizontal, 12-15 vertical);
-         * either being non-zero means mosaic would visibly apply if any
-         * enabled sprite requests it. */
-        const uint16_t* oam = (const uint16_t*)gOamMem;
-        for (int i = 0; i < 128; ++i) {
-            uint16_t attr0 = oam[i * 4 + 0];
-            bool isAffine = ((attr0 >> 8) & 1u) != 0u;
-            bool disabled = ((attr0 >> 9) & 1u) != 0u && !isAffine;
-            if (disabled) continue;
-            if (((attr0 >> 12) & 1u) != 0u) REJECT("OBJ mosaic");
-        }
-    }
+    /* Sprites with mosaic are drawn (Metroid Fusion port), see CollectMosaicSprite. */
 
     /* Issue #17 (Samus's death animation rendering wrong through this
      * renderer on real hardware) used to force a CPU-scanline fallback here
@@ -3930,6 +4016,15 @@ void Port_GpuRenderer_CollectFrame(void) {
             for (int l = 0; l < 4; ++l) sLayerWinVis[l] = ComputeLayerWinVis(insideMask, outsideMask, l);
             sLayerWinVis[4] = ComputeLayerWinVis(insideMask, outsideMask, 4);
         }
+    }
+
+    /* Metroid Fusion: WIN1 has another width on each line (the power bomb). The
+     * draw loop goes over the items once for each side of its edge. */
+    if (gMfLineWin1) {
+        const uint8_t in = gIoMem[0x49], out = gIoMem[0x4A];
+        sWindowActive = true;
+        for (int l = 0; l < 5; ++l) sLayerWinVis[l] = ComputeLayerWinVis(in, out, l);
+        sBldEffect = (uint8_t)((sIoBldcnt >> 6) & 3u);
     }
 
     /* Samus's close-up (issue #35): the game's WIN1 covers the whole GBA frame, so it is not a

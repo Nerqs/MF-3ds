@@ -968,7 +968,10 @@ static void DrawWideRoomMasks(float baseX, float baseY, float scaleX, float scal
  * drawn where one in front of it with a number is.
  * In the same way, only the topmost pixel blends: a background that is blended
  * with what is behind it isn't under a semi-transparent sprite. There it is
- * drawn a second time, opaque (ORDER_OPAQUE_PART). */
+ * drawn a second time, opaque (ORDER_OPAQUE_PART).
+ * A background under another one that is blended doesn't blend either: the shape
+ * of the one in front goes to the stencil's top bit (STENCIL_FRONT_BG). */
+enum { STENCIL_RANK = 0x7F, STENCIL_FRONT_BG = 0x80 };
 enum { SEMI_MAX = 24 }; /* more than this at once: not worth it */
 typedef struct {
     float x0, y0, x1, y1;
@@ -977,6 +980,7 @@ typedef struct {
 } SpriteBox;
 static SpriteBox sSpriteBox[129];
 static int sSemiCount;
+static int sFrontBlendKey; /* sort key of the blended BG in front, -1 if it is the only one */
 
 enum { ORDER_OPAQUE_PART = 1 << 30 };
 static int32_t sMaskedOrder[MAX_DRAW_ITEMS + 512];
@@ -998,12 +1002,15 @@ static bool SemiSpritesNeedMask(void) {
     uint8_t order[128];
     int n = 0;
     bool covers = false;
+    int frontKey = -1, backKey = 1 << 20;
     memset(sSpriteBox, 0, sizeof(sSpriteBox));
     sSemiCount = 0;
     for (int oi = 0; oi < sDrawOrderCount; ++oi) {
         const DrawItem* item = &sDrawItems[sDrawOrder[oi]];
         if (!item->obj) {
             covers |= item->blendAlpha; /* and then only if there is such a sprite */
+            if (item->blendAlpha && item->sortKey > frontKey) frontKey = item->sortKey;
+            if (item->blendAlpha && item->sortKey < backKey) backKey = item->sortKey;
             continue;
         }
         SpriteBox* b = &sSpriteBox[item->obj];
@@ -1023,7 +1030,10 @@ static bool SemiSpritesNeedMask(void) {
             if (y + h > b->y1) b->y1 = y + h;
         }
     }
-    if (sSemiCount == 0 || sSemiCount > SEMI_MAX) return false;
+    sFrontBlendKey = backKey < frontKey ? frontKey : -1;
+    if (sSemiCount > SEMI_MAX) return false;
+    if (sFrontBlendKey >= 0) return true;
+    if (sSemiCount == 0) return false;
     for (int i = 1; i < n && !covers; ++i) {
         const SpriteBox* s = &sSpriteBox[order[i]];
         if (!s->semi) continue;
@@ -1473,13 +1483,23 @@ void Port_GpuRenderer_DrawFrame(void) {
             BuildMaskedOrder();
             C3D_DepthTest(false, GPU_ALWAYS, (GPU_WRITEMASK)0);
             C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
+            if (sFrontBlendKey >= 0) {
+                C3D_StencilTest(true, GPU_ALWAYS, STENCIL_FRONT_BG, 0xFF, STENCIL_FRONT_BG);
+                for (int oi = 0; oi < sDrawOrderCount; ++oi) {
+                    const DrawItem* item = &sDrawItems[sDrawOrder[oi]];
+                    if (item->obj || !item->blendAlpha || item->sortKey != sFrontBlendKey) continue;
+                    const C2D_DrawParams params = BuildDrawParams(item, worldBaseX, worldBaseY, 0.0f, scaleX, scaleY, false);
+                    BatchQuad(item->img.tex, item->img.subtex, &params, BATCH_TIER_NONE);
+                }
+                BatchFlush();
+            }
             for (int oi = 0, last = 0; oi < sDrawOrderCount; ++oi) {
                 const DrawItem* item = &sDrawItems[sDrawOrder[oi]];
                 if (!item->obj || !item->blendAlpha) continue;
                 if (item->obj != last) {
                     BatchFlush();
                     last = item->obj;
-                    C3D_StencilTest(true, GPU_ALWAYS, sSpriteBox[last].rank, 0xFF, 0xFF);
+                    C3D_StencilTest(true, GPU_ALWAYS, sSpriteBox[last].rank, 0xFF, STENCIL_RANK);
                 }
                 const C2D_DrawParams params = BuildDrawParams(item, worldBaseX, worldBaseY, 0.0f, scaleX, scaleY, false);
                 BatchQuad(item->img.tex, item->img.subtex, &params, BATCH_TIER_NONE);
@@ -1490,8 +1510,34 @@ void Port_GpuRenderer_DrawFrame(void) {
             C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_ALL);
         }
 #define FLUSH_ITEMS() do { if (batched) BatchFlush(); else C2D_Flush(); } while (0)
+        /* Metroid Fusion: a window with another width on each line. Its shape
+         * goes to the depth buffer, cleared to 0, at the depth all quads have:
+         * inside it their depth is equal, outside it isn't. */
+        if (gMfLineWin1 && batched) {
+            C3D_AlphaTest(false, GPU_ALWAYS, 0);
+            C3D_DepthTest(true, GPU_ALWAYS, GPU_WRITE_DEPTH);
+            for (int y = 0; y < 160;) {
+                const int start = y;
+                while (++y < 160 && gMfLineWin1[y] == gMfLineWin1[start]) {}
+                const int l = gMfLineWin1[start] >> 8;
+                const int r = (gMfLineWin1[start] & 0xFF) > 240 ? 240 : gMfLineWin1[start] & 0xFF;
+                if (l >= r) continue;
+                const float x0 = floorf(worldBaseX + (float)l * scaleX + 0.5f), y0 = floorf(worldBaseY + (float)start * scaleY + 0.5f);
+                const C2D_DrawParams span = { { x0, y0, floorf(worldBaseX + (float)r * scaleX + 0.5f) - x0,
+                                                floorf(worldBaseY + (float)y * scaleY + 0.5f) - y0 }, { 0.0f, 0.0f }, 0.5f, 0.0f };
+                BatchQuad(GPU_TEX(&sAtlasTexture), &sSlotSubtexTable[0], &span, BATCH_TIER_NONE);
+            }
+            BatchFlush();
+            C3D_AlphaTest(true, GPU_GREATER, 0);
+        }
         for (int sp = 0; sp < scissorPasses; ++sp) {
             bool insidePass = (sp == 0);
+            /* Whether this side of a window by lines has colour effects. */
+            const bool effects = !gMfLineWin1 || ((insidePass ? gIoMem[0x49] : gIoMem[0x4A]) & 0x20) != 0;
+            if (gMfLineWin1) {
+                FLUSH_ITEMS();
+                C3D_DepthTest(true, insidePass ? GPU_EQUAL : GPU_NOTEQUAL, GPU_WRITE_COLOR);
+            }
             if (sForceWinScissor) {
                 /* The window rect on the screen, then in the top screen's render target, which is
                  * 240x400 and turned a quarter (x = 240 - screen y, y = 400 - screen x). */
@@ -1521,7 +1567,7 @@ void Port_GpuRenderer_DrawFrame(void) {
                  * collect paths only set it when sBldEffect==1, and a
                  * Semi-Transparent OBJ sets it unconditionally (and must
                  * blend even if BLDCNT is left in another mode). */
-                bool wantBlend = item->blendAlpha && !opaquePart;
+                bool wantBlend = item->blendAlpha && !opaquePart && effects;
                 if (wantBlend != blendModeActive) {
                     ++sLastBlendTransitions; /* each one is a batch break */
                     FLUSH_ITEMS();
@@ -1550,12 +1596,14 @@ void Port_GpuRenderer_DrawFrame(void) {
                 }
                 if (semiMask) {
                     /* Nothing in front of the last one: no test needed. */
-                    const bool tested = (item->obj || item->blendAlpha) && semisBehind < sSemiCount;
-                    const int ref = tested ? semisBehind | (opaquePart ? 0x100 : 0) : -1;
+                    const bool underBg = !item->obj && item->blendAlpha && item->sortKey < sFrontBlendKey;
+                    const bool tested = ((item->obj || item->blendAlpha) && semisBehind < sSemiCount) || underBg;
+                    const int ref = tested ? semisBehind | (opaquePart ? 0x100 : 0) | (underBg ? 0x200 : 0) : -1;
                     if (opaquePart && !tested) continue;
                     if (ref != stencilRef) {
                         FLUSH_ITEMS();
-                        C3D_StencilTest(tested, opaquePart ? GPU_LESS : GPU_GEQUAL, tested ? semisBehind : 0, 0xFF, 0);
+                        C3D_StencilTest(tested, opaquePart ? GPU_LESS : GPU_GEQUAL, tested ? semisBehind : 0,
+                                        underBg ? 0xFF : STENCIL_RANK, 0);
                         stencilRef = ref;
                     }
                 }
@@ -1563,7 +1611,7 @@ void Port_GpuRenderer_DrawFrame(void) {
                                      ? item->depthTier : BATCH_TIER_NONE;
                 /* Render target or atlas, and the fades applied at draw
                  * time (see ConfigureFxTextureEnv). */
-                const int envKey = ITEM_ENV_KEY(item);
+                const int envKey = effects ? ITEM_ENV_KEY(item) : ITEM_ENV_KEY(item) & ~(ITEM_FX_BRIGHT << 1);
                 if (envKey != envActive) {
                     FLUSH_ITEMS();
                     APPLY_ITEM_ENV(envKey);
@@ -1604,6 +1652,7 @@ void Port_GpuRenderer_DrawFrame(void) {
             }
         }
         if (batched) BatchEnd();
+        if (gMfLineWin1) C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_ALL);
         if (stencilRef >= 0) C3D_StencilTest(false, GPU_ALWAYS, 0, 0xFF, 0);
         if (sForceWinScissor) {
             C2D_Flush();
@@ -1618,7 +1667,7 @@ void Port_GpuRenderer_DrawFrame(void) {
         } else {
             replayEnd = sBatchUsed;
             /* A replay would skip the scissor changes between the window's passes. */
-            replayOk = batched && !batchOverflowed && !sForceWinScissor;
+            replayOk = batched && !batchOverflowed && !sForceWinScissor && !gMfLineWin1;
             replayPixels = eyePixels;
         }
         if (sBatchUsed < replayEnd) sBatchUsed = replayEnd;

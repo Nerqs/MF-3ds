@@ -133,11 +133,20 @@ const void* Port_RomFind(const void* data, unsigned int size)
             return sCache[i].found;
     }
 
+#ifndef REGION_EU
+    // Where the two arrays asked for are in the US ROM (each is there once).
+    static const uint32_t known[] = { 0x3C939C, 0x0A53A9 };
+    for (size_t i = 0; i < sizeof(known) / sizeof(known[0]); i++) {
+        if (hit == NULL && known[i] + size <= sRomSize && memcmp(sRom + known[i], data, size) == 0)
+            hit = sRom + known[i];
+    }
+#endif
+
     // The array must appear exactly once in the ROM: 4-byte aligned, or
     // anywhere for byte arrays (u8 tables are packed unaligned).
     const uint8_t* first = data;
     size_t off = 0;
-    for (size_t step = 4; step != 0 && hit == NULL; step = step == 4 ? 1 : 0) {
+    for (size_t step = hit ? 0 : 4; step != 0 && hit == NULL; step = step == 4 ? 1 : 0) {
         for (off = 0; off + size <= sRomSize; off += step) {
             // The first bytes rule out nearly every position: a memcmp call for
             // each of the 8M offsets takes seconds on a 3DS.

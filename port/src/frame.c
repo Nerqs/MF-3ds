@@ -176,10 +176,12 @@ static const uint32_t* DrawPicture(int* width)
     static uint8_t compared[PORT_LINE_IO_BYTES];
 
     if (!compared[0]) {
-        // All but DISPSTAT/VCOUNT and the BG scrolls (compared by the host).
+        // All but DISPSTAT/VCOUNT, and the BG scrolls and WIN1H (compared by
+        // the host).
         memset(compared, 1, sizeof(compared));
         memset(compared + 0x04, 0, 4);
         memset(compared + 0x10, 0, 16);
+        memset(compared + 0x42, 0, 2);
     }
     sLines.otherChanges = false;
     for (int line = 0; line < GBA_SCREEN_HEIGHT; line++) {

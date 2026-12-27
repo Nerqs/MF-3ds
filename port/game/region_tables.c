@@ -18,6 +18,8 @@
 #include "types.h"
 #include "macros.h"
 #include "constants/game_state.h"
+#include "data/audio.h"
+#include "data/block_data.h"
 
 #include "port_rom.h"
 
@@ -44,6 +46,10 @@ static void RelocateTable(const void** table, u32 count, u32 romAddress)
 
 void Port_GameRomLoaded(void)
 {
+    // Looked for now: a search of the whole ROM takes half a second on a 3DS,
+    // and the first ones came when a block broke or a noise sound played.
+    Port_RomFind(sBrokenBlockTimers, sizeof(sBrokenBlockTimers));
+    Port_RomFind(sNoiseTable, sizeof(sNoiseTable));
 #ifdef REGION_EU
     s32 i;
 

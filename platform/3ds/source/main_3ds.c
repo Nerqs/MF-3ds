@@ -84,6 +84,7 @@ static void ShowMessage(const char* text)
 }
 
 static void VideoExit(void);
+static void BottomExit(void);
 static void AudioExit(void);
 
 _Noreturn void Port_Fatal(const char* fmt, ...)
@@ -115,7 +116,8 @@ static C3D_RenderTarget* sBottom;
 static C3D_Tex sTopTex, sBottomTex;
 static u32* sTopPixels[2]; // one is drawn into while the GPU may read the other
 static int sTopIndex;
-static u32* sBottomPixels;
+static u32* sBottomPixels[2]; // one on the screen, one being drawn
+static int sBottomIndex;
 static bool sHaveTop;
 static bool sBottomDirty;
 static bool sScaled = true;
@@ -157,12 +159,14 @@ static bool VideoInit(void)
     C3D_TexSetFilter(&sBottomTex, GPU_LINEAR, GPU_LINEAR);
     sTopPixels[0] = linearMemAlign(bytes, 0x80);
     sTopPixels[1] = linearMemAlign(bytes, 0x80);
-    sBottomPixels = linearMemAlign(bytes, 0x80);
-    if (!sTopPixels[0] || !sTopPixels[1] || !sBottomPixels)
+    sBottomPixels[0] = linearMemAlign(bytes, 0x80);
+    sBottomPixels[1] = linearMemAlign(bytes, 0x80);
+    if (!sTopPixels[0] || !sTopPixels[1] || !sBottomPixels[0] || !sBottomPixels[1])
         return false;
     memset(sTopPixels[0], 0, bytes);
     memset(sTopPixels[1], 0, bytes);
-    memset(sBottomPixels, 0, bytes);
+    memset(sBottomPixels[0], 0, bytes);
+    memset(sBottomPixels[1], 0, bytes);
     sVideo = true;
 #ifndef PORT_NO_GPU_RENDERER
     sGpuReady = Port_GpuRenderer_Init();
@@ -177,6 +181,7 @@ static void VideoExit(void)
     if (!sVideo)
         return;
     sVideo = false;
+    BottomExit();
     virtuappu_mode1_shutdown_workers();
     if (sFrameBegun)
         C3D_FrameEnd(0);
@@ -348,10 +353,21 @@ static struct {
 } sPerf;
 static u64 sPartStart;
 
+// The slowest frames since the last log lines, to tell what made them slow.
+enum { SLOW_FRAMES = 4 };
+static struct {
+    u64 work, part[PORT_PERF_COUNT];
+    unsigned long long frame;
+    u8 area, room;
+    char picture; // G GPU, C CPU, - none
+} sSlow[SLOW_FRAMES];
+static u64 sFramePart[PORT_PERF_COUNT];
+
 void Port_HostPerfMark(int part)
 {
     const u64 now = svcGetSystemTick();
     sPerf.part[part] += now - sPartStart;
+    sFramePart[part] += now - sPartStart;
     sPartStart = now;
 }
 
@@ -370,6 +386,9 @@ extern u8 gCurrentArea, gCurrentRoom; // the game's (development log)
 const int16_t* gMfLineH[4];
 const int16_t* gMfLineV[4];
 const uint16_t* gMfLineBackdrop;
+const uint16_t* gMfLineWin1;
+bool gMfInPlay;
+extern s16 gMainGameMode; // the game's
 
 static u32 sGpuPictures, sCpuPictures;
 static u64 sGpuCollect; // CPU time preparing the GPU's pictures
@@ -410,7 +429,7 @@ static bool BlendingFits(const uint8_t* io)
     const int first = io[0x50] & enabled & 0x0F, second = io[0x51];
 
     // Semi-transparent sprites over a backdrop that isn't a target (ending).
-    if ((enabled & 0x10) && !(second & 0x20)) {
+    if ((enabled & 0x10) && !(second & 0x20) && (second & 0x1F)) {
         const uint16_t* oam = (const uint16_t*)gPortOam;
         for (int i = 0; i < 128; i++, oam += 4) {
             if ((oam[0] & 0xC00) == 0x400 && (oam[0] & 0x300) != 0x200 && (oam[0] & 0xFF) != 0xA0)
@@ -435,6 +454,36 @@ static bool BlendingFits(const uint8_t* io)
     return true;
 }
 
+// WIN1H on every line, or NULL if it covers the whole screen. *ok is cleared when more
+// than that window has a say in the picture, or sprites get brighter or darker
+// (that is part of their tiles, the same on both sides of the window).
+static const uint16_t* LineWindow(const PortFrameLines* lines, bool* ok)
+{
+    static uint16_t window[GBA_SCREEN_HEIGHT];
+    const uint8_t* io = lines->io[0];
+    const int top = io[0x47], bottom = io[0x46] > GBA_SCREEN_HEIGHT ? GBA_SCREEN_HEIGHT : io[0x46];
+    bool changes = false;
+
+    if (!(io[1] & 0x40))
+        return NULL;
+    for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
+        memcpy(&window[y], &lines->io[y][0x42], sizeof(window[y]));
+        changes |= window[y] != window[0];
+    }
+    if (!changes && (window[0] == 0x00F0 && top == 0 && bottom == GBA_SCREEN_HEIGHT))
+        return NULL;
+    // One window that is the same all along, with WIN0 on: left as it was.
+    if (!changes && (io[1] & 0x20))
+        return NULL;
+    for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
+        if (y < top || y >= bottom)
+            window[y] = 0;
+    }
+    if ((io[1] & 0xA0) || ((io[0x50] & 0x10) && (io[0x50] & 0x80)))
+        *ok = false;
+    return window;
+}
+
 bool Port_HostDrawPicture(const PortFrameLines* lines)
 {
     static int16_t scroll[8][GBA_SCREEN_HEIGHT];
@@ -442,6 +491,7 @@ bool Port_HostDrawPicture(const PortFrameLines* lines)
     bool strips = false;
 
     sGpuPicture = false;
+    gMfInPlay = gMainGameMode == 1; // GAME_MODE_IN_GAME
     gMfLineBackdrop = NULL;
     for (int bg = 0; bg < 4; bg++) {
         gMfLineH[bg] = gMfLineV[bg] = NULL;
@@ -451,6 +501,7 @@ bool Port_HostDrawPicture(const PortFrameLines* lines)
         gMfLineV[bg] = LineScroll(lines, 0x12 + bg * 4, 64, scroll[bg * 2 + 1], &ok);
         strips |= gMfLineH[bg] || gMfLineV[bg];
     }
+    gMfLineWin1 = ok ? LineWindow(lines, &ok) : NULL;
     // The OBJ window is worked out tile by tile, which strips can't be.
     if (strips && (lines->io[0][1] & 0x80))
         ok = false;
@@ -484,6 +535,21 @@ bool Port_HostDrawPicture(const PortFrameLines* lines)
 
 static void PerfFrame(u64 work, bool picture)
 {
+    int least = 0;
+
+    for (int i = 1; i < SLOW_FRAMES; i++) {
+        if (sSlow[i].work < sSlow[least].work)
+            least = i;
+    }
+    if (work > sSlow[least].work) {
+        sSlow[least].work = work;
+        memcpy(sSlow[least].part, sFramePart, sizeof(sFramePart));
+        sSlow[least].frame = (unsigned long long)Port_FrameCount();
+        sSlow[least].area = gCurrentArea;
+        sSlow[least].room = gCurrentRoom;
+        sSlow[least].picture = !picture ? '-' : sGpuPicture ? 'G' : 'C';
+    }
+    memset(sFramePart, 0, sizeof(sFramePart));
     sPerf.frames++;
     sPerf.pictures += picture;
     sPerf.work += work;
@@ -507,6 +573,13 @@ static void PerfFrame(u64 work, bool picture)
              (unsigned long)sGpuPictures, (double)sGpuCollect * ms / (sGpuPictures ? sGpuPictures : 1),
              (unsigned long)sCpuPictures,
              (double)sPerf.part[PORT_PERF_SOUND] * ms / sPerf.frames);
+    for (int i = 0; i < SLOW_FRAMES; i++) {
+        Port_Log("      slow frame %llu, room %d:%d: %.1f ms (game %.1f, picture %.1f %c, sound %.1f)", sSlow[i].frame,
+                 sSlow[i].area, sSlow[i].room, (double)sSlow[i].work * ms, (double)sSlow[i].part[PORT_PERF_GAME] * ms,
+                 (double)sSlow[i].part[PORT_PERF_PICTURE] * ms, sSlow[i].picture,
+                 (double)sSlow[i].part[PORT_PERF_SOUND] * ms);
+    }
+    memset(sSlow, 0, sizeof(sSlow));
     memset(&sPerf, 0, sizeof(sPerf));
     sGpuPictures = sCpuPictures = 0;
     sGpuCollect = 0;
@@ -554,9 +627,11 @@ static void ComparePictures(void)
         return;
     snprintf(path, sizeof(path), DATA_DIR "/cmp-%d-%d-%llu.ppm", gCurrentArea, gCurrentRoom,
              (unsigned long long)Port_FrameCount());
-    Port_Log("DIFF room %d:%d frame %llu: %d pixels, lines %d-%d dispcnt %02x%02x bld %02x%02x %02x%02x %02x", gCurrentArea,
+    Port_Log("DIFF room %d:%d frame %llu: %d pixels, lines %d-%d dispcnt %02x%02x bld %02x%02x %02x%02x %02x win1 %02x%02x %02x%02x in %02x out %02x mosaic %02x%02x prio %d%d%d%d%s%s", gCurrentArea,
              gCurrentRoom, (unsigned long long)Port_FrameCount(), wrong, y0, y1, gPortIo[1], gPortIo[0], gPortIo[0x51],
-             gPortIo[0x50], gPortIo[0x53], gPortIo[0x52], gPortIo[0x54]);
+             gPortIo[0x50], gPortIo[0x53], gPortIo[0x52], gPortIo[0x54], gPortIo[0x43], gPortIo[0x42], gPortIo[0x47],
+             gPortIo[0x46], gPortIo[0x49], gPortIo[0x4A], gPortIo[0x4D], gPortIo[0x4C], gPortIo[0x08] & 3, gPortIo[0x0A] & 3,
+             gPortIo[0x0C] & 3, gPortIo[0x0E] & 3, gMfLineWin1 ? " window" : "", gMfLineBackdrop ? " gradient" : "");
     if (written++ >= 150)
         return;
     FILE* f = fopen(path, "wb");
@@ -596,6 +671,49 @@ static void ReadDevEnvironment(void)
 }
 #endif
 
+// The bottom screen is drawn by the CPU, a few times per second. It takes an Old
+// 3DS longer than a frame has left, so a thread that only runs while the game
+// waits for the screen or the GPU does it, over as many frames as it needs.
+static Thread sBottomThread;
+static LightEvent sBottomEvent;
+static volatile bool sBottomBusy, sBottomDone, sBottomQuit;
+
+static void BottomThread(void* arg)
+{
+    (void)arg;
+    for (;;) {
+        LightEvent_Wait(&sBottomEvent);
+        if (sBottomQuit)
+            return;
+        Port_SecondScreenRender((uint32_t*)sBottomPixels[sBottomIndex ^ 1], BOTTOM_W, BOTTOM_H, sMode);
+        __dmb();
+        sBottomDone = true;
+        sBottomBusy = false;
+    }
+}
+
+static void BottomInit(void)
+{
+    s32 priority = 0x30;
+
+    svcGetThreadPriority(&priority, CUR_THREAD_HANDLE);
+    LightEvent_Init(&sBottomEvent, RESET_ONESHOT);
+    sBottomThread = threadCreate(BottomThread, NULL, 32 * 1024, priority + 1, -2, false);
+    if (!sBottomThread)
+        Port_Log("no thread for the bottom screen");
+}
+
+static void BottomExit(void)
+{
+    if (!sBottomThread)
+        return;
+    sBottomQuit = true;
+    LightEvent_Signal(&sBottomEvent);
+    threadJoin(sBottomThread, U64_MAX);
+    threadFree(sBottomThread);
+    sBottomThread = NULL;
+}
+
 bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 {
     const bool picture = abgr != NULL;
@@ -605,13 +723,14 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
     if (!aptMainLoop())
         return false;
 
-    // The bottom screen is drawn by the CPU: a few times per second is enough,
-    // and never in a frame that is already late.
-    if (picture && Port_FrameCount() % 16 == 0) {
-        static u32 canvas[BOTTOM_W * BOTTOM_H];
-        Port_SecondScreenRender((uint32_t*)canvas, BOTTOM_W, BOTTOM_H, sMode);
-        memcpy(sBottomPixels, canvas, sizeof(canvas));
+    if (sBottomDone) {
+        sBottomDone = false;
+        sBottomIndex ^= 1;
         sBottomDirty = true;
+    }
+    if (Port_FrameCount() % 16 == 0 && sBottomThread && !sBottomBusy) {
+        sBottomBusy = true;
+        LightEvent_Signal(&sBottomEvent);
     }
 
     const u64 worked = svcGetSystemTick() - sFrameStart;
@@ -622,7 +741,7 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         if (!sGpuPicture)
             Upload(&sTopTex, sTopPixels[sTopIndex], GBA_SCREEN_HEIGHT);
         if (sBottomDirty)
-            Upload(&sBottomTex, sBottomPixels, BOTTOM_H);
+            Upload(&sBottomTex, sBottomPixels[sBottomIndex], BOTTOM_H);
         C2D_Prepare();
         if (sGpuPicture) {
             Port_GpuRenderer_DrawFrame();
@@ -855,6 +974,8 @@ bool Port_HostInit(const PortHostConfig* cfg)
 #endif
 #ifdef PORT_DEV_WARP
     setenv("MF_WARP", PORT_DEV_WARP, 1); // docs/PORT.md
+    setenv("MF_WARP_FRAMES", "700", 1);
+    setenv("MF_WARP_POWER_BOMBS", "1", 1);
 #endif
     gfxInitDefault();
     APT_CheckNew3DS(&sNew3DS);
@@ -876,6 +997,7 @@ bool Port_HostInit(const PortHostConfig* cfg)
     virtuappu_mode1_set_old3ds_profile(!sNew3DS);
     virtuappu_mode1_set_output_buffer((uint32_t*)sTopPixels[0], TEX_W);
     AudioInit();
+    BottomInit();
     return true;
 }
 

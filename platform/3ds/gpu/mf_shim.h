@@ -45,6 +45,12 @@ enum { MZM_NO_GAME_MODE = 2 }; // a mode the renderer has no special case for
 extern const int16_t* gMfLineH[4];
 extern const int16_t* gMfLineV[4];
 extern const uint16_t* gMfLineBackdrop;
+// WIN1H of each line (0 where WIN1V leaves the line out), when it doesn't cover
+// the whole screen.
+extern const uint16_t* gMfLineWin1;
+
+// Whether the picture is of the game being played (not a cutscene or a menu).
+extern bool gMfInPlay;
 
 void Port_DebugLog_Note(const char* text);
 

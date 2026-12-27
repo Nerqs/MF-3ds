@@ -43,6 +43,7 @@ static struct {
 } sTargets[MAX_TARGETS];
 static int sCount = -1;
 static unsigned sInterval;
+static int sPowerBombs; // the script lays them too
 static int sMove = 1;
 
 static int sScript;
@@ -89,6 +90,7 @@ static void Parse(void)
     const char* move = getenv("MF_WARP_MOVE");
 
     sCount = 0;
+    sPowerBombs = getenv("MF_WARP_POWER_BOMBS") != NULL;
     if (move && strcmp(move, "0") == 0)
         sMove = 0;
     while (s && *s && sCount < MAX_TARGETS) {
@@ -189,8 +191,12 @@ static uint16_t RoomKeys(unsigned c, uint16_t fwd, uint16_t back)
         return 0;
     if (c < 238)
         return PORT_KEY_DOWN;
-    if (c < 270)
+    if (c < 270) {
+        // A power bomb if there are any: R arms it.
+        if (c >= 250 && sPowerBombs)
+            return c < 258 ? PORT_KEY_R : PORT_KEY_R | PORT_KEY_B;
         return (c & 8) ? PORT_KEY_B : 0;
+    }
     if (c < 280)
         return PORT_KEY_UP;
     if (c < 300)

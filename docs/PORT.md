@@ -51,6 +51,7 @@ Other variables:
 - `MF_WARP_FRAMES=N`: frames per destination when there are several or `*` is
   used (300 by default). With a single destination it stays there. When the
   list ends the program exits.
+- `MF_WARP_POWER_BOMBS=1`: the simulated input also lays a power bomb.
 - `MF_WARP_FILE=N`: save file used, 0-2 = A-C (A by default).
 - `MF_WARP_ABILITIES=N`: number of abilities (0-18, in game order; 8 = up to
   the Varia Suit, 14 = up to the Gravity Suit). All by default.
