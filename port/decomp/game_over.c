@@ -27,6 +27,7 @@ asm(".set unk_9e58c_Orig, 0x0809e58d");
 #else
 #define FUNC_PTR(f) f
 #endif
+#include "../game/language.h"
 
 // Text graphics of the game over options, by language (only read for language > LANGUAGE_HIRAGANA)
 static const u8* const sGameOverTextGfxPointers[LANGUAGE_COUNT] = {
@@ -157,6 +158,7 @@ void GameOverInit(void)
     {
         // PORT: the original reads past the table for gLanguage >= LANGUAGE_COUNT
         LZ77UncompVram(sGameOverTextGfxPointers[gLanguage], VRAM_BASE);
+        Port_LanguageGameOver(sGameOverTextGfxPointers[LANGUAGE_SPANISH]);
     }
 
     LZ77UncompVram(sGameOverBg3TileTable, VRAM_BASE + 0xF800);

@@ -16,6 +16,8 @@
 //
 // With the widescreen option the frame is wider than 240 px (widescreen.c).
 #include "port.h"
+#include "bottom_screen.h"
+#include "port_language.h"
 #include "port_game.h"
 
 #include "../ppu/include/cpu/mode1.h"
@@ -262,6 +264,7 @@ void Port_RunFrame(void)
 
     // 4. Rumble and second screen, then present + input + pacing.
     Port_ExtrasFrame();
+    Port_LanguageFrame(gPortBottomSettings.language);
     if (!Port_HostPresent(frame, width, GBA_SCREEN_HEIGHT))
         Port_RequestQuit();
     UpdateKeys();

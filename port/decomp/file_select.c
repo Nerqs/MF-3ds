@@ -97,7 +97,8 @@ static const u16* const sFileSelectTexts_879ea08[25] = { // 0x0879ea08
     (const u16*)(&sBlob_740d08_7478a0[0x62c]),
     (const u16*)(&sBlob_740d08_7478a0[0x644]),
 };
-static const u16* const sFileSelectTexts_879ea6c[25] = { // 0x0879ea6c
+// PORT: not const, port/game/language.c puts the Portuguese texts here.
+const u16* sFileSelectTexts_879ea6c[25] = { // 0x0879ea6c
     (const u16*)(&sBlob_740d08_7478a0[0x65c]),
     (const u16*)(&sBlob_740d08_7478a0[0x690]),
     (const u16*)(&sBlob_740d08_7478a0[0x6c6]),

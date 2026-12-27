@@ -1,0 +1,776 @@
+# Metroid Fusion em português do Brasil.
+#
+# Tradução feita do zero para este port (GPL-3.0-or-later, como o resto dele).
+# tools/port/gen_lang.py transforma este arquivo em port/game/lang_pt_br.c:
+# quebra as linhas pela largura das letras do jogo, centraliza e pagina.
+#
+#   ## M0            texto de número 0 da tabela M (veja gen_lang.py)
+#   = N155           repete o texto N155
+#   |                página nova
+#   {2:texto}        texto na cor 2
+#   {e000}           código do jogo (pausa, mapa, música, quem fala...)
+#   {R} {B} {BAIXO}  desenhos dos botões
+#   ~                espaço que não quebra linha
+
+# ---- Mensagens (duas linhas centralizadas)
+## M0
+Segurança de nível 1 liberada.
+Portas azuis ativadas.
+## M1
+Segurança de nível 2 liberada.
+Portas verdes ativadas.
+## M2
+Segurança de nível 3 liberada.
+Portas amarelas ativadas.
+## M3
+Segurança de nível 4 liberada.
+Portas vermelhas ativadas.
+## M4
+Dados dos mísseis baixados.
+Segure {R} e aperte {B}.
+## M5
+Dados de Super Missile obtidos.
+Segure {R} e aperte {B}.
+## M6
+Dados das bombas baixados.
+Vire esfera e aperte {B}.
+## M7
+Dados da Power Bomb baixados.
+Na esfera, segure {R} e use {B}.
+## M8
+Gelo adicionado aos mísseis.
+Use para congelar inimigos.
+## M9
+Difusão adicionada aos mísseis.
+Carregue com {R}, atire com {B}.
+## M10
+Morph Ball recuperada.
+Aperte {BAIXO} duas vezes.
+## M11
+Hi-Jump e Jumpball
+recuperados.
+## M12
+Screw Attack recuperado.
+Salte girando nos inimigos.
+## M13
+Space Jump recuperado.
+Salte girando sem parar no ar.
+## M14
+Speed Booster recuperado.
+Corra até ganhar velocidade.
+## M15
+Varia Suit recuperado.
+Suporte calor e frio intensos.
+## M16
+Gravity Suit recuperado.
+Mova-se livremente na água.
+## M17
+Charge Beam recuperado.
+Segure {B} para carregar.
+## M18
+Wide Beam recuperado.
+O raio fica bem mais largo.
+## M19
+Wave Beam recuperado.
+O raio atravessa paredes.
+## M20
+Plasma Beam recuperado.
+O raio perfura os inimigos.
+## M21
+Gelo adicionado ao raio.
+Use para congelar inimigos.
+## M22
+Estabilizador atmosf. ativado.
+Ainda há quatro com defeito.
+## M23
+Estabilizador atmosf. ativado.
+Ainda há três com defeito.
+## M24
+Estabilizador atmosf. ativado.
+Ainda há dois com defeito.
+## M25
+Estabilizador atmosf. ativado.
+Ainda há um com defeito.
+## M26
+Estabilizadores restaurados.
+Atmosfera normalizada.
+## M27
+Nível da água reduzido.
+
+## M28
+Resfriamento em operação.
+
+## M29
+Trava desativada.
+Abrindo o portão.
+## M30
+Energia auxiliar ativada.
+
+## M31
+60 segundos para a separação
+do Laboratório Restrito.
+## M32
+Mudança de órbita executada.
+3 minutos para o impacto.
+## M33
+Salvar os dados?
+{8057}{8340}Sim {83a0}Não
+## M34
+Dados salvos.
+
+## M35
+Conectar com Adam?
+{8057}{8340}Sim {83a0}Não
+## M36
+Armamentos
+reabastecidos.
+## M37
+Tanques de energia
+recarregados.
+## M38
+Armamentos e energia
+restaurados.
+## M39
+Energy Tank adquirido.
+Limite de energia ampliado.
+## M40
+Missile Tank adquirido.
+Limite de mísseis ampliado.
+## M41
+Power Bomb Tank adquirido.
+Mais Power Bombs disponíveis.
+## M42
+Posição de inimigo anormal.
+Verifique a posição do quadro.
+## M43
+Seu objetivo está claro?
+{8057}{8340}Sim {83a0}Não
+## M44
+Confirmar objetivo da missão?
+{8057}{8340}Sim {83a0}Não
+## M45
+Ativar o modo de repouso?
+Para sair do modo de repouso,
+## M46
+aperte ao mesmo tempo
+SELECT e os botões L e R.
+## M47
+Sim
+Não
+
+# ---- Nomes dos lugares (uma linha centralizada)
+## M48
+Convés Principal
+## M49
+Setor 1 (SRX)
+## M50
+Setor 2 (TRO)
+## M51
+Setor 3 (PYR)
+## M52
+Setor 4 (AQA)
+## M53
+Setor 5 (ARC)
+## M54
+Setor 6 (NOC)
+## M55
+Silo do Reator
+## M56
+Zona Restrita
+## M57
+Convés de Operações
+## M58
+Convés Residencial
+## M59
+Docas
+## M60
+Sala de Navegação
+## M61
+Sala de Dados
+## M62
+Sala de Segurança
+## M63
+Sala de Recarga
+## M64
+Sala de Salvamento
+## M65
+Sala de Operações
+## M66
+Baía de Quarentena
+## M67
+Contenção Abaixo de Zero
+## M68
+Núcleo Central do Reator
+## M69
+Estação de Energia Auxiliar
+## M70
+Laboratório Restrito
+## M71
+Controle das Bombas d'Água
+## M72
+Caldeira Principal
+## M73
+Controle da Caldeira Principal
+
+# ---- Conversas nas Salas de Navegação
+## N0
+{b003}Houve uma explosão na {2:Baía de Quarentena}.|A baía guarda cápsulas com amostras recentes de {2:SR388} e as partes do seu traje infectadas pelos {3:parasitas X}.|A causa da explosão ainda não está clara. Investigue{e000}.|A {2:Baía de Quarentena} fica aqui.|Seja rápida e silenciosa...|Você ainda não consegue usar a maioria das suas {3:habilidades latentes}.|Não se esqueça disso, Samus.|Pare na {2:Sala de Navegação} no caminho e conecte-se comigo.{fb00}Agora vá para a {2:Baía de Quarentena}.
+## N1
+Vá para a {2:Baía de Quarentena}.
+## N2
+A {2:Baía de Quarentena} fica logo adiante.|{3:Sinais vitais} confirmados. Tenha cuidado.
+## N3
+A {2:Baía de Quarentena} fica logo adiante.
+## N4
+Alvo eliminado.
+## N5
+Alvo eliminado.
+## N6
+{a02b}{9058}É uma notícia lamentável... Os espécimes trazidos pela equipe de campo estavam infectados por {3:parasitas X}.|Os X {3:imitam} suas presas. Qualquer espécime poderia ser o hospedeiro.|Antes da explosão, um sensor de segurança escaneou um deles...|{e300}Os parasitas X, gelatinosos, invadem o corpo e se reproduzem depressa, matando o hospedeiro.|Também absorvem o {3:DNA} e o usam para imitar a vítima.|Uma infecção por X quase matou você. Só a {3:vacina Metroid} salvou sua vida.|Ao que parece, os Metroids eram os principais predadores dos X.|Por isso a vacina funcionou tão rápido e tão bem.|Mas ela também alterou suas células. Você nunca mais será infectada pelos X...|Na verdade, agora você pode {3:absorver} qualquer parasita X livre, sem hospedeiro, só de tocá-lo.|Assim você recupera energia e armamentos.|Também pode recuperar suas habilidades latentes, então persiga os X livres sempre que puder.|{e301}Esta estação abriga muitas espécies... algumas violentas.|Precisamos manter os X longe dos {2:ambientes de criação} a todo custo. Isso é vital, Samus.|{e000}Já detecto uma enorme concentração de sinais vitais nesta região.|Os X estão se reunindo.|Pode ser nossa chance de exterminá-los, mas...|Você está com apenas 10% da capacidade de combate. Sua chance de sobreviver é mínima.|A Federação precisa de você viva e em serviço, Samus...{fb00}Agora vá. Destravei as {3:portas de nível 0}.|Procure as {3:portas que piscam}.
+## N7
+Siga até o alvo.
+## N8
+Recebi notícias do QG.|Eles podem ajudar enviando dados de armas para baixar.|Com esses dados, você poderá usar {3:mísseis}.|Eles vão ajudar contra inimigos que seu raio não consegue ferir.|Vá à {2:Sala de Dados} para baixá-los.|A Sala de Dados fica aqui.{e000}{fb00}Com os {3:mísseis}, sua chance de sobreviver sobe para 20%...
+## N9
+Depressa, vá à Sala de Dados.
+## N10
+A Sala de Dados fica logo adiante.
+## N11
+Sala de Dados à frente.
+## N12
+Alvo eliminado.
+## N13
+Alvo eliminado.
+## N14
+Uma interferência elétrica derrubou os {3:elevadores} do {2:Convés Principal}.|Pode ter relação com os X. Vou cuidar disso. Quanto a você...|Tente achar outro caminho até o alvo.|{e000}Ele está localizado aqui.|Detecto sinais vitais enormes. Espero que os {3:mísseis} funcionem...|Para recarregar os {3:mísseis}, use uma {2:Sala de Recarga} ou absorva um tipo especial de {4:parasita X}. Você vai reconhecê-los. Experimente.{fb00}Os {3:mísseis} são sua única esperança. Não hesite em usá-los.|Agora encontre um caminho até o alvo.
+## N15
+Siga até o alvo.
+## N16
+Alvo eliminado.
+## N17
+Alvo eliminado.
+## N18
+{a02c}Samus, é o que eu temia.{9030} Os {2:ambientes de criação} foram invadidos pelos parasitas X.|Os biossensores do {2:Setor 1} ({2:SRX}) mostram várias anomalias.|O {2:Setor 1} é uma simulação do ecossistema de {2:SR388}.|Para chegar lá, tome o {e000}{3:Elevador Principal} até o poço de acesso e use o {3:Elevador 1}.{fb00}Use a Sala de Navegação logo na entrada para saber mais.|Não tenho certeza, mas acho que quem deixou os X entrarem no ambiente também pode estar ligado à explosão...
+## N19
+Vá para o {2:Setor 1} ({2:SRX}).
+## N20
+O {3:Elevador Principal}, que leva ao poço de acesso, foi seriamente danificado.|Infelizmente, ficará fora de uso por algum tempo.|Há um {3:agente desconhecido} em ação.|Algo muito poderoso... e com certeza não humano.|Aviso quando souber mais. Agora ouça com atenção.|{9004}Os X do {2:Setor 1} invadiram os {3:estabilizadores atmosféricos}.|Devem querer adaptar o ambiente às suas necessidades.|Eles já estão se reproduzindo.|Limpe os {3:5} estabilizadores atmosféricos para detê-los.{fb00}Agora, mexa-se.
+## N21
+São {3:5} estabilizadores. Encontre e limpe todos.
+## N22
+O {3:Charge Beam} vai fortalecer bastante a sua arma.|Mas ainda falta um estabilizador atmosférico.|Lembre-se: enquanto falamos, os X se reproduzem...
+## N23
+{3:Um estabilizador} continua fora de operação.|Enquanto falamos, os X se reproduzem...
+## N24
+{9034}Estabilizadores atmosféricos em operação.|Mas parece que muitos X já chegaram a outros setores.|Em especial...|{e000}O {2:Setor 2} ({2:TRO}), o habitat tropical, apresenta anomalias.|Suspeito que os X entraram lá com a ajuda do nosso sabotador oculto. Seja quem ou o que for, pode estar em {2:TRO} agora.|Samus, vá até lá. Precisamos acabar com isso.{fb00}Vá andando. Darei instruções na Sala de Navegação de {2:TRO}.
+## N25
+Siga para o {2:Setor 2} ({2:TRO}). Use o {3:Elevador 2}.
+## N26
+{a00b}Descobri a identidade do nosso misterioso sabotador...|{90aa}{905f}Samus, é {3:um X que imita você}. Dei a ele o nome de {3:SA-X}.{e10a}{b002}|Acredito que o SA-X saiu da cápsula com as partes infectadas do seu traje.|Ele usou uma {3:Power Bomb} para fugir da {2:Baía de Quarentena}.|A explosão rompeu as cápsulas com todos os X que deram início a este desastre.|Mas o SA-X é, sem dúvida, nossa maior preocupação agora.|O SA-X imita você com força total. Você não pode enfrentá-lo.|Se vir o SA-X, apenas fuja. Nem pense em lutar...|Você ainda é muito vulnerável ao {3:frio}, um efeito colateral inesperado da vacina Metroid.|Como os Metroids, você pode ser congelada por um {3:Ice Beam}.|E, claro, o SA-X tem o {3:Ice Beam}. Mantenha distância.|Se o vir, {3:apenas fuja}.|O QG informa que os dados das {3:bombas} estão na Sala de Dados.|As {3:bombas} ajudarão você a escapar se o SA-X a encurralar.|{e000}A Sala de Dados fica aqui, mas... está selada por uma {6:porta de nível 1}.|Você terá de achar a {2:Sala de Segurança} e {3:liberar} as {6:travas de nível 1}.|Mas, por protocolo de segurança, {3:ela não aparece no mapa}.|Você terá de encontrá-la por conta própria, Samus.|Primeiro, ache a Sala de Segurança e destrave as {6:portas de nível 1}. Depois, vá à Sala de Dados e baixe as {3:bombas}.{fb00}Fique atenta ao SA-X.
+## N27
+Ache a Sala de Segurança e destrave as {6:portas de nível 1}.|Depois, vá à Sala de Dados e baixe os dados das {3:bombas}.
+## N28
+Você liberou a trava de segurança de {6:nível 1}. As {6:portas azuis} estão ativas.|Agora vá à Sala de Dados baixar as {3:bombas}.
+## N29
+Vá à Sala de Dados e baixe os dados das {3:bombas}.
+## N30
+Alvo eliminado.
+## N31
+Alvo eliminado.
+## N32
+{a00b}Samus, temos problemas.|Liberar a {9058}trava de segurança pode ter sido má ideia.|{e000}O SA-X invadiu o ambiente aquático do {2:Setor 4} ({2:AQA}) com milhares de X.|Com as {6:portas azuis} ativas, ele entrou com facilidade.|As criaturas e os sistemas do {2:Setor 4} já mostram várias irregularidades. Estou investigando.|Darei instruções na Sala de Navegação quando você chegar.{fb00}Agora vá para o {2:Setor 4}.
+## N33
+Vá para o {2:Setor 4} ({2:AQA}). Instruções na Sala de Navegação.
+## N34
+{9059}Este setor sofreu mais danos do que o esperado...|Eu sabia que os X eram poderosos e destrutivos, mas mesmo assim...|Isto parece intencional.|Não podemos descartar que o SA-X tenha um alto grau de inteligência.|Acho os X fascinantes, em especial esse SA-X.|...Mas estou divagando. Este setor abriga uma criatura enorme que os pesquisadores chamavam de {3:Serris}.|Ela se move e ataca em {3:altíssima velocidade}.|Os danos mais amplos e sem sentido daqui podem ser obra de Serris.|O SA-X certamente a soltou, mas ainda não sei por quê.|{e000}Serris tem voltado com frequência ao {2:tanque de criação} daqui.|Deve ser do instinto dela retornar de tempos em tempos.|É um espécime valioso, mas você tem autorização para eliminá-lo.|Se não fizer isso, ele pode invadir outros setores.{fb00}Tenha cuidado no caminho. Cabos de energia rompidos eletrificaram a água... mas não podemos cortar a força.|Isso prejudicaria a estação inteira.|Se tocar na água, você será {3:eletrocutada}.|Poupe energia no caminho.
+## N35
+Elimine Serris. Evite a água eletrificada.
+## N36
+Alvo eliminado.
+## N37
+Alvo eliminado.
+## N38
+{4:Vazio}
+## N39
+{4:Vazio.}
+## N40
+{902c}Então Serris também foi infectada pelos X... Bem, com isso você recuperou mais uma habilidade.|Nesse ritmo, talvez você ainda possa enfrentar o SA-X...|Mas isso ainda está longe.|O QG tem mais dados de apoio. Desta vez, uma melhoria para os {3:mísseis}.|Você precisa muito dela, mas a Sala de Dados daqui está selada com uma {1:trava de nível 4}, o mais alto nível de segurança.|Vamos evitar abrir áreas delicadas sem necessidade.|Além disso, o caminho até a Sala de Dados do {2:Setor 2} está bloqueado por novas ações do SA-X.|Noto um padrão deliberado, como se ele quisesse impedir sua recuperação.|Samus, sua melhor opção para baixar os dados parece ser o {2:Setor 3} ({2:PYR}).|A Sala de Dados de {2:PYR} vai aparecer no mapa quando você usar uma Sala de Navegação de lá.{fb00}Agora vá para o {2:Setor 3} ({2:PYR}).
+## N41
+Vá para o {2:Setor 3} ({2:PYR}).
+## N42
+Felizmente, os X ainda não invadiram esta área...|A Sala de Dados daqui está selada por outra porta de segurança.|Para baixar os dados, ache a Sala de Segurança daqui e ative as {4:portas de nível 2}.|Isso pode deixar o SA-X e os parasitas X entrarem...|Mas não temos escolha. Sua recuperação é o principal.|{e000}A Sala de Dados fica aqui. Como expliquei, as Salas de Segurança não aparecem no mapa.|Tenha cuidado, Samus. Há organismos muito violentos aqui.|E evite as áreas superaquecidas: seu traje ainda não aguenta temperaturas tão altas. Estamos trabalhando nisso.|As {4:portas de nível 2} são verdes.|Libere a trava e siga até a Sala de Dados.|Os dados do {3:Super Missile} estão prontos. Seu poder de fogo vai triplicar.{fb00}Primeiro, ative as {4:portas verdes}. Depois, vá à Sala de Dados.|Não há áreas superaquecidas nesta rota. Se entrar em uma, volte.
+## N43
+Primeiro, destrave as {4:portas verdes}. Depois, vá à Sala de Dados.
+## N44
+{4:Trava de nível 2} liberada. As {4:portas verdes} estão ativas.|Vá à Sala de Dados baixar o {3:Super Missile}.
+## N45
+Vá à Sala de Dados baixar o {3:Super Missile}.
+## N46
+Alvo eliminado.
+## N47
+Alvo eliminado.
+## N48
+Vejo que você encontrou um {3:Robô de Segurança} descontrolado.|Pode destruí-lo se o vir de novo. Sua segurança é vital.|Mas vamos às instruções... Com as {4:travas de nível 2} liberadas, os {2:Setores 5} e {2:6} estão abertos.|Ou seja, os X provavelmente já se infiltraram neles.|É muito mais difícil detê-los do que supúnhamos...|No {2:Setor 5} ({2:ARC}), a temperatura fica {3:abaixo de zero}.|Você ainda é sensível ao frio, por efeito da vacina, e sofrerá danos só de pisar lá.|Evite o {2:Setor 5} por enquanto. O QG está preparando dados para adaptar seu traje a temperaturas extremas.|Quando recebermos a transmissão, você poderá baixá-los, mas...|Os X destruíram todas as Salas de Dados que você usou até agora.|Já não duvido que eles sejam capazes de raciocinar.|Você terá de usar a Sala de Dados do habitat noturno, o {2:Setor 6} ({2:NOC}).|{e000}Vá para o {2:Setor 6} e use uma Sala de Navegação de lá.{fb00}{a00b}Vá com cautela, Samus. Só você pode fazer isso.|E os X podem ser muito mais {902d}perigosos do que imaginamos...
+## N49
+Vá para o {2:Setor 6} ({2:NOC}).
+## N50
+{905c}{e202}Samus suspeita de alguma coisa?|{e200}Não, creio que não.|{e202}Ótimo. Vigie-a de perto.|{e200}Afirmativo. Desligo.
+## N51
+Uso da demonstração
+## N52
+Vá para o {2:Setor 6} ({2:NOC}).
+## N53
+Vá para o {2:Setor 6} ({2:NOC}).
+## N54
+{902c}Os dados do {3:Varia Suit} chegaram do QG, prontos para baixar.|Vá a uma Sala de Dados.|Mas há um problema...|Os X do setor gelado, {2:ARC}, estão no {2:Setor 6} ({2:NOC}), e eles...|{e300}Eles foram alterados pelo frio. Se absorver um deles, você vai {3:congelar por dentro}.|Parece uma tática deliberada.|Quando baixar o {3:Varia Suit}, você estará fora de perigo. Até lá, tenha o máximo de cuidado.|{e000}A Sala de Dados de {2:NOC} fica aqui. Lembre-se: evite os {6:X azuis}.|Use seu raio para atordoá-los e poder passar.{e301}{fb00}Cuidado. Agora eles estão caçando você, Samus...|E esta área é muito escura. Avance com extrema cautela.
+## N55
+Vá à Sala de Dados baixar o {3:Varia Suit}.
+## N56
+Alvo eliminado.
+## N57
+Alvo eliminado.
+## N58
+{a00b}{902c}Como aquele X conseguiu baixar os dados do {3:Varia Suit}?|Isso não faz o menor sentido, a não ser que os X...|A não ser que os X consigam processar dados organicamente...|De todo modo, os dados do {3:Varia Suit} são seus.|Agora você está protegida contra temperaturas extremas.|E o mais importante: o SA-X não poderá mais congelar você, e ficará mais fácil escapar dele.|Mas você ainda está fraca. Aquela coisa é demais para você.|No momento, você não tem como feri-lo.|Mas minhas simulações indicam que uma arma perfurante, como o {3:Plasma Beam}, talvez funcione.|Só que o QG vai levar algum tempo para desenvolver esses dados.|Também é possível recuperar o {3:Plasma Beam} absorvendo um grande Core-X, como você fez com o {3:Charge Beam}.|Quanto ao {3:Ice Beam}, duvido que dê para recuperá-lo...|Suas células atuais rejeitariam essa função.|Por isso, o QG desenvolveu uma melhoria, o {3:Ice Missile}.|Ela dá aos seus {3:mísseis} um efeito congelante. Vai ajudar.|{e000}Vá para o {2:Setor 5} ({2:ARC}) baixar os dados.{fb00}Agora, mexa-se.
+## N59
+Vá para o {2:Setor 5} ({2:ARC}) baixar o {3:Ice Missile}.
+## N60
+Você precisa baixar os dados do {3:Ice Missile}, mas...|Como era de esperar, a Sala de Dados daqui está trancada.|As {3:portas de segurança de nível 3} são {3:amarelas}.|Libere a trava de segurança e baixe os dados, como sempre.|E experimente os novos {3:mísseis}. Eles serão úteis...{fb00}Você sabe o que fazer. Vá em frente.
+## N61
+Primeiro, libere a trava. Depois, vá à Sala de Dados.
+## N62
+{3:Trava de nível 3} liberada. As {3:portas amarelas} estão ativas.|Vá à Sala de Dados baixar o {3:Ice Missile}.
+## N63
+Vá à Sala de Dados baixar o {3:Ice Missile}.
+## N64
+Alvo eliminado.
+## N65
+Alvo eliminado.
+## N66
+Emergência no {2:Setor 3} ({2:PYR}). A área pode derreter em breve.|{e000}Parece que o {3:resfriamento da Caldeira Principal} falhou.|Isso poderia destruir toda a estação de pesquisa, pois acionaria os {3:explosivos de autodestruição}.|Temos cerca de {3:6 minutos}.|Corra para o {2:Setor 3} e entre na {2:Sala de Controle}, ao lado da Caldeira Principal.|Por causa disso, a maioria dos sistemas de {2:PYR} caiu...|Mais uma vez, sabemos quem é o culpado. O SA-X deve ter invadido o arquivo de controle do sistema. Que inteligência impressionante.{fb00}Há pouco tempo. Corra para a Sala de Controle do {2:Setor 3}.
+## N67
+Você tem pouco tempo. Corra para a {2:Sala de Controle}.
+## N68
+Alvo eliminado.
+## N69
+Alvo eliminado.
+## N70
+{905d}O X imitou um tripulante... Agora tudo faz sentido.|Os X absorvem as memórias e o conhecimento de suas presas.|Que descoberta assombrosa. O QG ficou muito impressionado.|Mas você não acha estranho? Isso poderia ter destruído a estação com os X dentro, sem falar no SA-X.|É incomum para uma espécie que preza a própria sobrevivência, como os X. A menos que...|A sua presença seja uma ameaça ainda maior, uma ameaça à existência dos X em outros lugares... É só uma hipótese...|Talvez... O instinto de sobrevivência deles esteja em conflito com a inteligência recém-adquirida...|Não baixe a guarda ainda. {a05d}Os X continuam sendo uma ameaça.|{902c}Samus, vejo sinais vitais no {2:Convés Residencial}. Sobreviventes?|{e000}O tripulante infectado que você viu esteve vivo até pouco tempo atrás.|Talvez haja uma chance... Os sinais vêm daqui.{fb00}Acabei de religar o {3:Elevador Principal}.|Use-o para voltar e procure sobreviventes.
+## N71
+Siga até o alvo. Procure sobreviventes.
+## N72
+Alvo eliminado.
+## N73
+Alvo eliminado.
+## N74
+{902c}Então os sobreviventes não eram humanos... É lamentável.|Agora podemos confirmar a morte de todos os tripulantes.|Eu já imaginava, mas esperava que não fosse assim.|Acredito que os X só infectaram os humanos pelo conhecimento...|Essa forma é fraca demais para lutar. Os outros com certeza foram apenas alimento para os X...|Samus, acho que eles estão evoluindo e ficando mais fortes.|Alguns já resistem às suas armas atuais.|O QG previu isso e enviou os dados da {3:Power Bomb} assim que a equipe técnica os concluiu.{fb00}Baixe-os imediatamente. A única Sala de Dados que nos resta {e000}é esta, no {2:Setor 5} ({2:ARC}). Vá. Agora.
+## N75
+Vá para o {2:Setor 5} ({2:ARC}). Baixe os dados da {3:Power Bomb}.
+## N76
+Você já esteve nesta Sala de Dados, mas vou mostrar de novo onde ela fica.{e000}{fb00}Agora vá.
+## N77
+Vá para o {2:Setor 5} ({2:ARC}). Baixe os dados da {3:Power Bomb}.
+## N78
+Alvo eliminado.
+## N79
+Alvo eliminado.
+## N80
+Samus, volte para a sua nave. Tenho informações importantes.
+## N81
+Volte para a sua nave.
+## N82
+{902a}O {912e}{3:silo principal} do {2:Núcleo do Reator} parou de funcionar.|Por isso todos os elevadores e sistemas da estação caíram.|Elevadores e portas não vão funcionar. Isso não é bom...|{e000}Se conseguir chegar a este ponto, talvez você possa ligar a {3:energia auxiliar}.|Depois descobriremos por que o silo principal parou...{fb00}Aliás, pedi que você voltasse aqui para contar...|{e300}Algumas {3:criaturas estranhas} embarcaram na sua nave.|Confirmei que não eram hospedeiras dos X e lhes dei abrigo.|Você sabe algo sobre essas criaturas estranhas?|Eram elas a fonte dos sinais vitais saudáveis de antes?|Muito bem. A presença delas em meio a este desastre deve ter algum significado...|Vou mantê-las aqui.{e301}
+## N83
+Vá para a {2:Estação de Energia Auxiliar}.
+## N84
+Alvo eliminado.
+## N85
+Alvo eliminado.
+## N86
+{902b}As {2:Salas de Salvamento} e {2:Salas de Recarga} voltaram a funcionar.|Mas, só com a energia auxiliar, nenhum elevador ou porta vai operar.|Sem o silo principal, continuamos presos.|Acredito que a origem do problema seja a {3:vegetação} que você viu sufocando os componentes do {2:Núcleo do Reator}.{fb00}Precisamos achar a origem dessas raízes para continuar.
+## N87
+Localize e neutralize a origem da vegetação.
+## N88
+{a00b}O quê? Você recuperou o {3:Plasma Beam}?|{900b}...Muito inesperado.|Mesmo assim, continue evitando o SA-X. Ele também pode ter ficado mais forte.|E ainda lhe faltam algumas habilidades cruciais para sobreviver...|Espere... Espere um segundo... Mais problemas. Aguarde.|........................................................|{a00b}Isolei a causa.|{e000}Houve uma explosão na {9058}Sala de Dados de {2:ARC}...|Samus, vá para o {2:Setor 5}.{fb00}Os danos são assustadores. Descubra o que os está causando.
+## N89
+Problemas no {2:Setor 5}. Vá para lá imediatamente.
+## N90
+A situação piorou. Os danos parecem ter sido causados por uma criatura mantida aqui pelos pesquisadores, que a chamaram de...|{3:Nightmare}.|Aparentemente, é um organismo biomecânico projetado para uso militar...|Tem um poder incomum e consegue manipular a gravidade.|Devemos supor que virou um hospedeiro dos X.|Não temos escolha. Você precisa encontrá-lo e derrotá-lo.|Não consigo confirmar onde ele está.{fb00}Essa coisa está fora de controle. Corra, antes que ela destrua a estação inteira...
+## N91
+Encontre e enfrente Nightmare.
+## N92
+Mísseis de difusão: sem uso.
+## N93
+Libere a trava de segurança e siga para a Sala de Dados.
+## N94
+{e200}Samus, estou impressionado por você ter conseguido voltar.|Aquele truque com o Shinespark foi muito... engenhoso.|{e202}Essa é a nossa Samus Aran! Magnífica! Simplesmente magnífica!|Como recompensa, vamos contar a ela o nosso plano. Hein, computador?|{e200}Isso não é... aconselhável.|{e202}Bah...|{e200}Chega de brincadeiras. Samus, volte à sua tarefa.{fb00}{e200}Quantos jogadores será que vão ver esta mensagem...?
+## N95
+{e202}Samus, o plano que mencionei...|{e200}Samus, volte à rota correta imediatamente.|{e202}......
+## N96
+Você melhorou seus mísseis? Que estranho...|O QG não avisou nada. Um erro de procedimento, com certeza...|Mesmo assim, não aprovei que você burlasse a segurança de nível 4.|{a00b}Daqui em diante, você vai agir com mais prudência.{905f}|Enfim, Samus, você se lembra do Robô de Segurança que enfrentou antes? Acredito que os X o infectaram.|Ou seja, eles tomaram os componentes orgânicos que formam sua rede neural.|Ele entrou no {2:Setor 6} ({2:NOC}).|Não sei o que ele planeja, mas não vamos esperar para descobrir.|Samus, você sabe o que fazer.{e000}{fb00}Para o {2:Setor 6}, depressa.
+## N97
+Encontre o Robô de Segurança no {2:Setor 6} e neutralize-o.
+## N98
+{902b}O Robô de Segurança parece ter ficado bem mais forte.|Isso me preocupa. Tenha cuidado.|Mas temos outro problema.|Quando terminar, {3:saia de} {2:NOC} {3:imediatamente}.|O SA-X está rastreando você.{fb00}Não fique mais do que o necessário. Entendido?
+## N99
+Encontre e neutralize o Robô de Segurança. Depois, saia imediatamente.
+## N100
+{905c}Samus, você não devia ter feito isso. Você ignorou suas ordens.|Talvez pague um preço por isso muito em breve...|{e201}......|{e200}Como você pode ver, a Federação vem trabalhando em segredo num programa de criação de {3:Metroids}.|Apenas para fins pacíficos, é claro. Por favor, entenda.|Mas talvez você já soubesse da existência deste programa?|Com certeza teve dúvidas quando viu o {2:Setor 1}.|{2:SRX}, uma réplica fiel do ecossistema de {2:SR388}...|Ideal para criar Metroids {3:Alpha}, {3:Gamma}, {3:Zeta} e até {3:Omega}.|A pesquisa chegou a descobrir técnicas de crescimento rápido.|Imagine... transformar uma larva de Metroid em Omega em poucos dias...|Mas essa pesquisa acabou.|Os X farejaram seu inimigo natural, e um dos SA-X está a caminho daqui...|{e201}UM? ...Está dizendo que existe mais de um SA-X?|{e200}Não fique tão surpresa, Samus.|Você sabe que os X se reproduzem por {3:divisão assexuada}.|Graças a isso, já existem pelo menos {3:10 SA-X} a bordo da estação.|{e201}......|{e200}Samus, você precisa ir. Saia daí. Se ficar tempo demais, o SA-X vai destruir você.|Pare apenas numa Sala de Navegação para falar comigo.|Não sei como o QG vai reagir, mas você precisa se reportar a eles imediatamente...{fb00}Agora vá.
+## N101
+Saia daí.
+## N102
+{a00b}{e200}Samus, {905d}terminamos aqui. Deixe o resto com a Federação...|Devemos nos preparar para evacuar a estação...|{e201}Está brincando?! Eles sabem como os X são perigosos?|...E como se reproduzem depressa?|{e200}A Federação se interessou pelos X e pelo SA-X.|Acredita que essa forma de vida tem infinitas aplicações possíveis.|{e201}Isso é ridículo! Os X são aberrações sem coração! Que utilidade poderiam ter?|{e200}Não é necessário que você entenda esses assuntos. A Federação já está vindo. Você deveria partir em silêncio...|{e201}Isso é loucura! Eles não terão a menor chance aqui!|Esta estação vai devorá-los! O que poderia valer esse risco?!|{e200}Capturar o SA-X, é claro.|{e201}...Está falando sério? Eles acham mesmo que vão conseguir?|{e200}Certamente será difícil. Eles não contam com a sua ajuda.|Sabiam que você tentaria destruir o SA-X...|Por isso pararam de enviar dados de apoio...|O {3:Plasma Beam} estava pronto havia algum tempo, mas eles o retiveram para que você não enfrentasse o SA-X.|Mesmo assim, você recuperou essa função por conta própria...|Também tentaram reter os {3:mísseis de difusão}, pois não queriam que você ficasse poderosa demais.|Mas já os haviam enviado, e você os encontrou...|Bravo, Samus.|{e201}Eles precisam cancelar esta missão! Abra um canal com o QG!|Não vou deixar isso acontecer!|{e200}Eles já estão a caminho.|{e201}Tolos...
+## N103
+Sem uso
+## N104
+{e201}Abra a porta!|{e200}Recebi ordens de confinar você até a chegada das naves.|{e201}Não deixe que façam isso. Não vê o que vai acontecer, {a05d}Adam?|{e200}...{e114}Adam?|{e201}{e10a}.........|{e200}...Quem é Adam?|{e201}...Um amigo meu.|{905f}{e200}E o que esse... amigo aconselharia você a fazer agora?|{e201}Ele saberia que o único jeito de acabar com isso é iniciar a autodestruição. Saberia como isso é importante...|{e200}Esse “Adam” se importava com você? Ele ficaria numa Sala de Comando segura e mandaria você morrer?|{e201}Ele entenderia que alguns devem viver e outros devem morrer...|Ele sabia o que isso significa.|Ele já fez esse sacrifício uma vez.|{e200}Então ele escolheu que você vivesse? Nossa bela guerreira, Samus Aran...|Seu Adam deu a vida para que você mantivesse a sua...|{e114}Pelo bem do universo...|{e201}.........|{e200}Que tolice.|{e201}Como ousa! Como uma máquina poderia entender?!|{e200}{e114}Você sabe que detonar esta estação em órbita alta não garantiria a extinção completa dos parasitas X, mesmo que ela fosse totalmente destruída...|Você só conseguiria eliminar o único obstáculo à ruína da galáxia... você mesma.|Você ignoraria esse simples fato e escolheria a morte.|Quando Adam decidiu quem viveria, ele escolheu errado.|{e201}...!|{e200}...{a00a}Se você alterasse a órbita da estação, talvez pudesse incluir o planeta no raio de vaporização da autodestruição.|{e201}...?|{e200}Você teria de iniciar a sequência de propulsão agora.|Antes que a Federação chegue.|{905b}Samus, esta é a sua última missão. Vá à {2:Sala de Operações} e ajuste a órbita da estação para colidir com {2:SR388}.{e114}{b001}|Depois volte para a sua nave e fuja.|Seja rápida e continue viva.|É uma ordem!|Alguma objeção, Lady?
+## N105
+Lady, o que está fazendo?!|Para a {2:Sala de Operações}!
+## N106
+Vá à {2:Sala de Operações} e defina o curso para {2:SR388}.|Depois volte à sua nave e evacue antes do impacto.
+## N107
+Vá à {2:Sala de Operações}.
+## N108
+Alvo eliminado.
+## N109
+Alvo eliminado.
+## N110
+Falta pouco para a estação colidir com {2:SR388}.|Saia daí.{e000}
+## N111
+Depressa, saia daí!
+## N113
+Nada
+
+# ---- Objetivo atual (tela de pausa, duas linhas)
+## N114
+Vá à Baía de Quarentena. Passe pela Sala de Navegação.
+## N115
+Investigue a Baía de Quarentena.
+## N116
+Criatura hostil avistada. Vá à Sala de Navegação.
+## N117
+Parasitas X confirmados. Ache a origem dos sinais vitais.
+## N118
+Dados dos mísseis prontos. Baixe imediatamente.
+## N119
+Baixe os dados dos mísseis.
+## N120
+= N119
+## N121
+Dados recebidos. Mísseis ativos.
+## N122
+Dados dos mísseis baixados.
+## N123
+Elevadores inoperantes. Ache outro caminho até o alvo.
+## N124
+Morph Ball absorvida. Vá à Sala de Navegação.
+## N125
+X detectados no Setor 1 (SRX). Investigue e reúna dados.
+## N126
+= N125
+## N127
+= N125
+## N128
+X corromperam estabilizadores atmosféricos. Investigue.
+## N129
+Charge Beam recuperado. Limpe os estabilizadores.
+## N130
+Estabilizadores em operação. Vá à Sala de Navegação.
+## N131
+X detectados no Setor 2 (TRO). Vá à Sala de Navegação de TRO.
+## N132
+Baixe os dados das bombas. Destrave a Sala de Dados.
+## N133
+Portas azuis ativadas. Vá à Sala de Dados.
+## N134
+= N133
+## N135
+= N133
+## N136
+Dados das bombas baixados. Vá à Sala de Navegação.
+## N137
+= N136
+## N138
+= N136
+## N139
+Hi-Jump absorvido. Vá à Sala de Navegação.
+## N140
+SA-X encontrado. Recue e vá à Sala de Navegação.
+## N141
+Anomalia no Setor 4 (AQA). Vá para o Setor 4.
+## N142
+Enfrente Serris.
+## N143
+Speed Booster absorvido. Vá à Sala de Navegação.
+## N144
+Não exibido
+## N145
+= N143
+## N146
+A água baixou e abriu novas áreas. Explore e avance.
+## N147
+Novos dados de mísseis na Sala de Dados do Setor 3 (PYR).
+## N148
+Ache a Sala de Segurança e ative as portas verdes.
+## N149
+Portas verdes ativadas. Vá à Sala de Dados.
+## N150
+= N149
+## N151
+= N149
+## N152
+Super Missile baixado. Vá à Sala de Navegação.
+## N153
+Ocorreu algo desconhecido. Investigue.
+## N154
+Robô de Segurança repelido. Vá à Sala de Navegação.
+## N155
+Baixe os dados de apoio. Vá para o Setor 6 (NOC).
+## N156
+= N155
+## N157
+= N155
+## N158
+= N155
+## N159
+= N155
+## N160
+= N155
+## N161
+Baixe os dados do Varia Suit. Evite os parasitas X azuis.
+## N162
+= N161
+## N163
+= N161
+## N164
+Um X pegou os dados do Varia Suit. Ache-o e recupere-os!
+## N165
+Varia Suit absorvido. Vá à Sala de Navegação.
+## N166
+Varia Suit ativado. Vá à Sala de Navegação.
+## N167
+Baixe os dados do Ice Missile. Vá para o Setor 5 (ARC).
+## N168
+Ache a Sala de Segurança e ative as portas amarelas.
+## N169
+Portas amarelas ativadas. Vá à Sala de Dados.
+## N170
+= N169
+## N171
+= N169
+## N172
+Ice Missile baixado. Vá à Sala de Navegação.
+## N173
+Setor 3 (PYR) superaquecendo. Vá à Sala de Controle.
+## N174
+Normalize a temperatura para evitar o derretimento total.
+## N175
+Resfriamento em operação. Vá à Sala de Navegação.
+## N176
+Ache os sobreviventes no Convés Residencial.
+## N177
+Etecoons e Dachoras soltos. Vá à Sala de Navegação.
+## N178
+Baixe os dados da Power Bomb. Vá para o Setor 5 (ARC).
+## N179
+Trava de segurança liberada. Vá à Sala de Dados.
+## N180
+Power Bomb baixada. Vá à Sala de Navegação.
+## N181
+= N180
+## N182
+= N180
+## N183
+Volte para a nave.
+## N184
+= N183
+## N185
+Núcleo do Reator parado. Ligue a energia auxiliar no alvo.
+## N186
+= N185
+## N187
+Space Jump absorvido. Ache a Estação de Energia Auxiliar.
+## N188
+Energia auxiliar ativada. Causa da queda desconhecida.
+## N189
+Raízes no núcleo causaram a queda de energia. Investigue.
+## N190
+= N189
+## N191
+= N189
+## N192
+Origem das raízes eliminada. Plasma Beam absorvido.
+## N193
+Ache a origem do problema no Setor 5 (ARC). Enfrente-a.
+## N194
+“Nightmare” está à solta. Encontre-o e enfrente-o.
+## N195
+Gravity Suit absorvido. Vá à Sala de Navegação.
+## N196
+= N195
+## N197
+Trava de nível 4 liberada. Vá à Sala de Navegação.
+## N198
+= N197
+## N199
+Sala de Dados localizada.
+## N200
+Novos dados baixados. Difusão adicionada aos mísseis.
+## N201
+Robô de Segurança B.O.X. no Setor 6 (NOC). Enfrente-o.
+## N202
+= N201
+## N203
+= N201
+## N204
+= N201
+## N205
+Robô B.O.X. destruído. Saia do Setor 6 imediatamente.
+## N206
+O SA-X soltou os Metroids. Saia do Laboratório Restrito.
+## N207
+= N206
+## N208
+Laboratório Restrito ejetado.
+## N209
+= N208
+## N210
+Screw Attack recuperado. Vá à Sala de Navegação.
+## N211
+Eles querem capturar um SA-X?
+## N212
+Impeça o pouso da Federação. Ative a autodestruição.
+## N213
+Leve a estação a colidir com SR388. Volte à nave e fuja.
+## N214
+= N213
+## N215
+= N213
+## N216
+= N213
+## N217
+Volte à nave imediatamente. Evacue a estação.
+## N218
+= N217
+## N219
+= N217
+## N220
+= N217
+## N221
+Ice Beam recuperado. É possível ferir o Omega Metroid.
+
+# ---- Fim: Adam na nave
+## N112
+Lady, o que a preocupa?{e10a}|{e11e}Quer saber como eu dei partida na nave?{e10a} Pense um pouco.|{e10a}Eles{e10a} me deram uma mãozinha...{e114}
+
+# ---- Monólogos de Samus
+## I0
+O computador da nave me avisou que estamos chegando à estação de pesquisa dos Laboratórios Espaciais Biologic, ou B.S.L. Durante a minha cirurgia, a equipe de pesquisa mandou para lá as criaturas que capturamos e partes do meu Power Suit.|Ao recobrar a consciência, soube que uma explosão sem causa conhecida abalou a estação. Por algum motivo, isso despertou um medo sem nome no meu coração, e agora fui enviada para investigar.|Minha missão na estação B.S.L será supervisionada pelo novo computador da minha nave. Obedecer a esse comandante ríspido e computadorizado é algo que preciso suportar: foi a condição para eu receber a nave.|Para alguém que não gosta de receber ordens, é a segunda vez que me vejo nessa situação. Isso me faz lembrar do meu outro comandante...
+## I1
+{e110}Esse computador me lembra um comandante durão da Federação sob quem servi: Adam Malkovich. Nas missões, ele me chamava de “Lady”. De outro, soaria sarcástico, mas Adam lhe dava dignidade. Por respeito, e certa ironia, dei esse nome ao computador.
+## I2
+{e110}Ouvindo as instruções, pensei em Adam. O verdadeiro Adam me entendia bem. Encerrava as ordens com “Alguma objeção, Lady?”, sabendo que eu não discordaria. Era o jeito dele de marcar nossa confiança. Será que posso confiar neste computador também...?
+## I3
+{e110}O SA-X. Um inimigo com minhas habilidades mais fortes. Mas será que raciocina? Creio que não. É só uma máquina de matar. Hoje não posso enfrentá-lo. O SA-X sou eu, sem coração. Devo detê-lo antes que ele ameace o universo...
+## I4
+{e110}Etecoons e Dachoras. Já conheci esses seres inteligentes. E eles pareceram me reconhecer. Que curioso encontrá-los aqui. No passado, me ajudaram a despertar habilidades que eu nem sabia que tinha. Para onde foram? Espero que estejam bem...
+## I5
+{e110}O verdadeiro Adam teria dito o mesmo sobre aquele incidente, mas com mais tato. Era implacável nas críticas, mas sempre se importava... Não era uma máquina obcecada pelo dever. Aquele computador jamais teria tal compaixão...
+## I6
+{e110}Assim que as naves da Federação pousarem, os X vão dominá-las e absorver o conhecimento e o poder da tripulação. Os X só esperam a caçada começar para se espalhar pelo universo. Será o fim da civilização galáctica.|{e10a}Os X têm fome de forma, conhecimento e poder, e os imitam com perfeição. Mas não podem copiar a alma. Seguem um único instinto: crescer em número. São uma praga, e a Federação subestima essa ameaça.|{e10a}Os X não podem sair daqui. Devo destruir todos antes que a Federação chegue. A estação tem um sistema de autodestruição. Vou usá-lo contra os X daqui e do planeta. Vou mandá-los para o esquecimento. Eles, a estação e a mim, se for preciso.
+## I7
+Aquela mente militar perfeita... A sabedoria de Adam Malkovich seguiu servindo mesmo após a morte.{e114} Eu não sabia que mentes de líderes e cientistas eram transferidas para computadores.{e114} Reencontrar Adam pode ter salvado o universo...{e114}|Mas como os seres do universo verão a nossa decisão?{e114} Duvido que entendam o que fizemos... o perigo que evitamos por pouco. Farão tribunais e investigações. Vão nos responsabilizar.{e114} Adam entendia isso e falou comigo em meio à minha raiva...{e114}|“Não se preocupe.{e10a} Um deles vai entender. Um deles tem de entender.”{e114}|Refleti sobre essas palavras{e114} e vejo a sabedoria nelas. Todos somos limitados pelas nossas experiências. Elas são a fronteira da nossa consciência.{e114}|Mas, no fim, a alma humana sempre buscará a verdade... Foi isso que Adam me ensinou.{e114}|Só um detalhe ainda me intriga. Esta nave só pode ser ligada manualmente.{e114} Mas, antes de eu enfrentar o Omega Metroid, ela se moveu sozinha, guiada pelas mãos de alguém. Será possível? Adam...?{e114}
+
+# ---- Abertura: legendas de duas linhas
+## I8
+Fui designada para proteger a equipe de pesquisa da Biologic e, mais uma vez, me vi na superfície de SR388.
+## I9
+Foi lá que me atacou uma forma de vida que eu nunca tinha encontrado.
+## I10
+Só mais tarde descobri a identidade do meu agressor: o organismo parasita que hoje chamamos de X.|Sem saber do meu estado, eu voltava para a estação quando o desastre aconteceu.
+## I11
+Os X tomaram meu sistema nervoso central. Perdi a consciência, e minha nave foi à deriva para um cinturão de asteroides.
+## I12
+O sistema de emergência da nave ejetou a cápsula de fuga antes do impacto.|A nave da Biologic a recuperou e me levou ao QG da Federação Galáctica.{fc00}|{e132}Mas, durante a viagem, os X se multiplicaram em mim, corrompendo grande parte do meu Power Suit.
+## I13
+Descobriu-se então que os componentes orgânicos do Power Suit estavam tão integrados ao meu corpo que não podiam ser removidos comigo inconsciente.
+## I14
+Grande parte do traje teve de ser removida por cirurgia, mudando muito a minha aparência.|Mas os X no meu sistema nervoso central estavam fundos demais para serem removidos com segurança.|Minhas chances de sobreviver eram mínimas.
+## I15
+Então alguém encontrou a cura.{fc00}|Propuseram usar uma célula de Metroid para criar uma vacina contra os X.|Ao que parece, a Federação havia preservado uma cultura de células do último bebê Metroid de SR388.|O soro foi preparado e injetado sem demora.
+## I16
+Os parasitas X foram destruídos imediata e completamente.{fc00}|Quanto a mim, uma vida acabou... mas eu sobrevivi, renascida como algo diferente.
+## I17
+Ao pensar nisso, percebo...|Devo minha vida, duas vezes, àquele filhote de Metroid.
+## I18
+Logo chegaremos à estação de pesquisa B.S.L.|Preciso me preparar para atracar.
+
+# ---- Seleção de arquivo
+## F0
+DADOS DE SAMUS
+
+
+
+SOM
+SAIR
+## F1
+JOGAR
+COPIAR
+APAGAR
+## F2
+Para onde quer
+copiar?
+## F3
+O arquivo atual
+será apagado. OK?
+Sim{400}{400}{400}Não
+## F4
+Apagar os dados?
+
+Sim{400}{400}{400}Não
+## F5
+Falha nos dados A.
+Usando os dados
+anteriores.
+## F6
+Falha nos dados B.
+Usando os dados
+anteriores.
+## F7
+Falha nos dados C.
+Usando os dados
+anteriores.
+## F8
+O arquivo A
+está danificado.
+Apagando dados.
+## F9
+O arquivo B
+está danificado.
+Apagando dados.
+## F10
+O arquivo C
+está danificado.
+Apagando dados.
+## F24
+Continuar
+Recomeçar
+
+# ---- Imagens com texto, desenhadas com a fonte do jogo
+# Game over (o título "TENTAR DE NOVO ?" é montado com letras da ROM)
+## G0
+SIM ( CONTINUAR )
+## G1
+NÃO ( SAIR )
+# Apagar todos os dados
+## G2
+Deseja apagar todos
+## G3
+os dados salvos?
+## G4
+Tem certeza? Isso apaga
+## G5
+todos os dados salvos!
+## G6
+Não
+## G7
+Sim
