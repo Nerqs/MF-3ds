@@ -190,6 +190,9 @@ void Port_RunFrame(void)
         SetVCount(line);
     }
 
+#ifdef __3DS__
+    Port_HostPerfMark(PORT_PERF_GAME);
+#endif
     // 2. Draw the frame. PreLine() replays scanline 0..159 events.
 #ifdef __3DS__
     if (Port_HostSkipPicture()) {
@@ -202,7 +205,13 @@ void Port_RunFrame(void)
     frame = Port_WideRenderFrame(&width);
 
     // 3. Sound.
+#ifdef __3DS__
+    Port_HostPerfMark(PORT_PERF_PICTURE);
+#endif
     Port_ApuRunFrame();
+#ifdef __3DS__
+    Port_HostPerfMark(PORT_PERF_SOUND);
+#endif
 
     // 4. Rumble and second screen, then present + input + pacing.
     Port_ExtrasFrame();

@@ -122,6 +122,9 @@ void Port_HostQueueAudio(const int16_t* samples, int frames);
 // True when this frame's picture should not be drawn (the console is running
 // late): the game, its raster effects and the sound still run in full.
 bool Port_HostSkipPicture(void);
+// Time spent since the previous mark goes to this part of the frame.
+enum { PORT_PERF_GAME, PORT_PERF_PICTURE, PORT_PERF_SOUND, PORT_PERF_COUNT };
+void Port_HostPerfMark(int part);
 #endif
 // Block until the next 1/59.73 s tick (no-op when running unthrottled).
 void Port_HostWaitFrame(void);

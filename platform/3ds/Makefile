@@ -14,8 +14,8 @@ FORCE_OLD3DS ?= 0
 VERSION      ?= 0.0.1
 TITLE        ?= MF TESTE 1
 ROOT         := ../..
-BUILD        := build/$(REGION)$(if $(filter 1,$(FORCE_OLD3DS)),-old)
-TARGET       := mf3ds-$(REGION)$(if $(filter 1,$(FORCE_OLD3DS)),-old)
+BUILD        := build/$(REGION)$(if $(filter 1,$(FORCE_OLD3DS)),-old)$(SUFFIX)
+TARGET       := mf3ds-$(REGION)$(if $(filter 1,$(FORCE_OLD3DS)),-old)$(SUFFIX)
 PYTHON       ?= python3
 
 CC       := $(DEVKITARM)/bin/arm-none-eabi-gcc
@@ -33,7 +33,7 @@ GAMEFLAGS := $(COMMON) -std=gnu11 -nostdinc -fno-strict-aliasing -fwrapv -fcommo
 	-DPLATFORM_PC -DREGION_$(UREGION)
 PORTFLAGS := $(COMMON) -std=gnu11 -Wall -Wextra -Wno-unused-parameter \
 	-D__3DS__ -DMF_ROM_SHA1='"$(SHA1)"' -DMF_ROM_REGION_NAME='"$(UREGION)"' -DMF_VERSION='"$(VERSION)"' \
-	-I$(ROOT)/port/include -I$(DEVKITPRO)/libctru/include $(if $(filter 1,$(FORCE_OLD3DS)),-DPORT_FORCE_OLD3DS)
+	-I$(ROOT)/port/include -I$(DEVKITPRO)/libctru/include $(if $(filter 1,$(FORCE_OLD3DS)),-DPORT_FORCE_OLD3DS) $(EXTRA)
 PPUFLAGS  := $(COMMON) -std=gnu11 -Wall -Wno-unused-function -Wno-unknown-pragmas -Wno-unused-variable \
 	-D__3DS__ -DMZM_3DS -Ippu/include -I$(DEVKITPRO)/libctru/include
 LDFLAGS   := -specs=3dsx.specs -g $(ARCH) -Wl,--gc-sections -Wl,--no-enum-size-warning -Wl,-Map,$(BUILD)/mf3ds.map

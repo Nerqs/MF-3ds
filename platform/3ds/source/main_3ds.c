@@ -313,7 +313,17 @@ static int sMode = PORT_SCREEN2_MAP;
 static struct {
     u32 frames, pictures;
     u64 work, workMax, since;
+    u64 gpuWait, submit, late; // GPU still busy, uploads + draw, frames started late
+    u64 part[PORT_PERF_COUNT];
 } sPerf;
+static u64 sPartStart;
+
+void Port_HostPerfMark(int part)
+{
+    const u64 now = svcGetSystemTick();
+    sPerf.part[part] += now - sPartStart;
+    sPartStart = now;
+}
 
 bool Port_HostSkipPicture(void)
 {
@@ -331,11 +341,17 @@ static void PerfFrame(u64 work, bool picture)
         return;
     const u64 now = svcGetSystemTick();
     const double ms = 1000.0 / SYSCLOCK_ARM11;
-    Port_Log("perf: %.1f game fps, %.1f pictures/s, cpu %.2f ms avg %.2f max, underruns %lu dropped %lu, linear free %lu KiB",
+    Port_Log("perf: %.1f game fps, %.1f pictures/s, cpu %.2f ms avg %.2f max, gpu wait %.2f, submit %.2f, late %lu, underruns %lu dropped %lu, linear free %lu KiB",
              sPerf.frames * 1000.0 / ((double)(now - sPerf.since) * ms),
              sPerf.pictures * 1000.0 / ((double)(now - sPerf.since) * ms), (double)sPerf.work * ms / sPerf.frames,
-             (double)sPerf.workMax * ms, (unsigned long)sUnderruns, (unsigned long)sDropped,
+             (double)sPerf.workMax * ms,
+             (double)sPerf.gpuWait * ms / (sPerf.pictures ? sPerf.pictures : 1),
+             (double)sPerf.submit * ms / (sPerf.pictures ? sPerf.pictures : 1), (unsigned long)sPerf.late, (unsigned long)sUnderruns, (unsigned long)sDropped,
              (unsigned long)(linearSpaceFree() / 1024));
+    Port_Log("      game %.2f ms/frame, picture %.2f ms/picture, sound %.2f ms/frame",
+             (double)sPerf.part[PORT_PERF_GAME] * ms / sPerf.frames,
+             (double)sPerf.part[PORT_PERF_PICTURE] * ms / (sPerf.pictures ? sPerf.pictures : 1),
+             (double)sPerf.part[PORT_PERF_SOUND] * ms / sPerf.frames);
     memset(&sPerf, 0, sizeof(sPerf));
     sPerf.since = now;
 }
@@ -360,7 +376,10 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 
     const u64 worked = svcGetSystemTick() - sFrameStart;
     if (picture) {
+        const u64 t0 = svcGetSystemTick();
         C3D_FrameBegin(0);
+        const u64 t1 = svcGetSystemTick();
+        sPerf.gpuWait += t1 - t0;
         Upload(&sTopTex, sTopPixels[sTopIndex], GBA_SCREEN_HEIGHT);
         if (sBottomDirty)
             Upload(&sBottomTex, sBottomPixels, BOTTOM_H);
@@ -374,6 +393,7 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
             DrawImage(sBottom, &sBottomTex, BOTTOM_W, BOTTOM_H, 0, 0, 320, 240);
         sBottomDirty = false;
         C3D_FrameEnd(0);
+        sPerf.submit += svcGetSystemTick() - t1;
         sHaveTop = true;
         sTopIndex ^= 1;
         virtuappu_mode1_set_output_buffer((uint32_t*)sTopPixels[sTopIndex], TEX_W);
@@ -397,6 +417,7 @@ void Port_HostWaitFrame(void)
         sSkipNext = false;
         sSkipped = 0;
     } else if (sSkipped < MAX_SKIPPED) {
+        sPerf.late++;
         // Late: catch up by not drawing the next picture.
         sSkipNext = true;
         sSkipped++;
@@ -406,7 +427,7 @@ void Port_HostWaitFrame(void)
         sSkipped = 0;
         sDueTick = (double)now;
     }
-    sFrameStart = svcGetSystemTick();
+    sFrameStart = sPartStart = svcGetSystemTick();
 }
 
 void Port_HostFrameBoundary(void)
@@ -556,6 +577,9 @@ bool Port_HostInit(const PortHostConfig* cfg)
     mkdir(DATA_DIR, 0777);
     sLog = fopen(LOG_PATH, "w");
 
+#ifdef PORT_DEV_SKIP_ROM_CHECK
+    setenv("MF_DEV_SKIP_ROM_CHECK", "1", 1); // emulator tests without game data
+#endif
     gfxInitDefault();
     APT_CheckNew3DS(&sNew3DS);
 #ifdef PORT_FORCE_OLD3DS
