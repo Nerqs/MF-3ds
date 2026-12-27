@@ -1,4 +1,5 @@
 #include "erase_sram.h"
+#include "../game/language.h"
 
 #include "gba.h"
 #include "macros.h"
@@ -317,6 +318,7 @@ void EraseSramMenuInit(void)
     LZ77UncompVram(sEraseSramTextGfxPointers[ERASE_SRAM_DATA.language][0], VRAM_BASE);
     LZ77UncompVram(sEraseSramTextGfxPointers[ERASE_SRAM_DATA.language][1], VRAM_BASE + 0x11000);
     LZ77UncompVram(sEraseSramTextGfxPointers[ERASE_SRAM_DATA.language][0], VRAM_BASE + 0x10000);
+    Port_LanguageEraseSram();
     LZ77UncompVram(sEraseSramBg1Tilemap, VRAM_BASE + 0xD000);
     LZ77UncompVram(sEraseSramBg3Tilemap, VRAM_BASE + 0xF000);
 

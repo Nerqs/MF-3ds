@@ -212,3 +212,11 @@ just draws more:
   show is ever shown. The HUD sticks to the edges of what is shown.
 - Everything outside the in-game loop (title, menus, map, cutscenes) is drawn
   at 240 px in the center. Save states don't change.
+
+## Texts in Brazilian Portuguese
+
+The translation is `port/lang/pt-br.txt` (the marks are explained at its top).
+After a change run `python3 tools/port/gen_lang.py`, which breaks the lines,
+checks that everything fits and writes `port/game/lang_pt_br.c`.
+`port/game/language.c` puts those texts in place of the English ones while the
+game runs. Test: `mf_headless --language pt-br` with `MF_WARP`.

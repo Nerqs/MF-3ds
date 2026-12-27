@@ -1038,6 +1038,9 @@ boolu32 EndingImageInit(void)
             break;
     }
 
+#ifdef PLATFORM_PC
+    Port_LanguageResults();
+#endif
     DMA3_COPY_16(sResultsTextPal, PALRAM_OBJ, 4 * PAL_ROW);
 
     WRITE_16(REG_BG0CNT, CREATE_BGCNT(0, 30, BGCNT_HIGH_MID_PRIORITY, BGCNT_SIZE_256x256));

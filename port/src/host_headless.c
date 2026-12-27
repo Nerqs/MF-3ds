@@ -6,6 +6,7 @@
 //                [--press FRAME:KEYS:LEN ...] [--wav FILE]
 //                [--state-save FRAME:FILE] [--state-load FRAME:FILE] [--width W]
 //                [--screen2 map|status|touch] [--touch FRAME:X:Y:LEN ...]
+//                [--language en|pt-br]
 //
 // Frames are written as PPM images (no dependencies). KEYS is a combination
 // of the letters A B s(elect) S(tart) R(ight) L(eft) U(p) D(own) r l.
@@ -16,6 +17,7 @@
 // MF_RUMBLE_LOG=1 logs the rumble events (port/src/extras.c).
 // --width renders a wider picture (widescreen option, e.g. 284 = 16:9).
 #include "port.h"
+#include "port_language.h"
 #include "bottom_screen.h"
 
 #include <errno.h>
@@ -100,6 +102,9 @@ bool Port_HostInit(const PortHostConfig* cfg)
             i++;
         } else if (strcmp(a, "--width") == 0 && v) {
             Port_WideSetWidth(atoi(v));
+            i++;
+        } else if (strcmp(a, "--language") == 0 && v) {
+            gPortBottomSettings.language = strcmp(v, "pt-br") == 0 ? PORT_LANGUAGE_PT_BR : PORT_LANGUAGE_ENGLISH;
             i++;
         } else if (strcmp(a, "--wav") == 0 && v) {
             sWavPath = v;

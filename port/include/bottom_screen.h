@@ -27,6 +27,7 @@ typedef struct PortBottomSettings {
     int volume;      // 0-10
     int swapButtons; // A shoots and B jumps
     int armToggle;   // R switches missiles on and off instead of being held
+    int language;    // of the game's texts, one of PORT_LANGUAGE_*
 } PortBottomSettings;
 
 extern PortBottomSettings gPortBottomSettings;

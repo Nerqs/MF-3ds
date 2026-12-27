@@ -60,4 +60,7 @@ s8 Sram_ChecLoadSaveFileWithBlank(void);
 // port/game/ram_native.c
 void PortClearNativeRam(void);
 
+// port/game/language.c
+void Port_LanguageResults(void);
+
 #endif /* PORT_DECOMP_PROTOS_H */

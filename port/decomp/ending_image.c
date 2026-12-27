@@ -6,6 +6,7 @@
 #include "constants/game_state.h"
 #include "structs/ending.h"
 #include "port_rom.h"
+#include "../game/language.h"
 
 #ifdef PLATFORM_PC
 #define ENDING_IMAGE_TEXT_GBA_SIZE 0xC
@@ -217,6 +218,7 @@ void EndingImageLoadTextOam(u32 text)
             break;
     }
 
+    pData = Port_LanguageEndingText(text, pData, &count);
     ENDING_DATA.unk_9B = count + 6;
 
     // Same (out of bounds) indexing as the readers in src/ending.c
@@ -265,6 +267,7 @@ void EndingImageDisplayLinePermanently(u32 line)
     }
 
     pData = &pData[line];
+    pData = Port_LanguageEndingLine(line, pData);
     ENDING_DATA.unk_124[line] = pData->unk_0;
     ENDING_DATA.unk_124[line + 30] = pData->spawnDelay;
     ENDING_DATA.unk_160[line] = pData->unk_2;
