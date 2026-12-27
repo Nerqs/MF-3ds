@@ -21,6 +21,20 @@ struct PortBottomArt {
 };
 void Port_BottomArt(struct PortBottomArt* art);
 
+/* Samus in the elevator (the monologues' scene), for the title. */
+struct PortElevatorArt {
+    const void* bgGfxLz;          /* tiles of both layers below */
+    const void* shaftLz;          /* 32x32 map: the wall behind her */
+    const void* lightLz;          /* 32x32 map: the light that passes over her */
+    const void* objGfxLz;         /* 2D sprite tiles, for tile 0x100 on */
+    const unsigned char* textPal; /* 16 rows of colors, then the first 11 are: */
+    const unsigned char* bgPal;
+    const unsigned char* objPal;  /* 6 rows */
+    const unsigned short* samus;  /* sprites as Port_PauseSprite's */
+    const unsigned short* rail;
+};
+void Port_ElevatorArt(struct PortElevatorArt* art);
+
 /* One sprite of the pause screen: count, then {attr0, attr1, attr2} each. */
 const unsigned short* Port_PauseSprite(int id, int frame);
 /* The sprite id of security level 1-4's line, locked or open. */

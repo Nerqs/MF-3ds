@@ -295,11 +295,13 @@ static void PlateText(int x, int y, int w, int h, bool on, bool pressed, const c
     Big(x + (w - BigWidth(text)) / 2, y + (h - 15) / 2 - 1, text, PlateInk(on), PlateOutline(on));
 }
 
+// In tiles, by shape and size.
+static const uint8_t sSpriteSizes[3][4][2] = { { { 1, 1 }, { 2, 2 }, { 4, 4 }, { 8, 8 } },
+                                               { { 2, 1 }, { 4, 1 }, { 4, 2 }, { 8, 4 } },
+                                               { { 1, 2 }, { 1, 4 }, { 2, 4 }, { 4, 8 } } };
+
 static void Sprite(int id, int frame, int x, int y)
 {
-    static const uint8_t sizes[3][4][2] = { { { 1, 1 }, { 2, 2 }, { 4, 4 }, { 8, 8 } },
-                                            { { 2, 1 }, { 4, 1 }, { 4, 2 }, { 8, 4 } },
-                                            { { 1, 2 }, { 1, 4 }, { 2, 4 }, { 4, 8 } } };
     const unsigned short* p = Port_PauseSprite(id, frame);
 
     // The first ones are in front.
@@ -308,7 +310,7 @@ static void Sprite(int id, int frame, int x, int y)
         const unsigned shape = a0 >> 14;
         if (shape > 2)
             continue;
-        const int w = sizes[shape][a1 >> 14][0] * 8, h = sizes[shape][a1 >> 14][1] * 8;
+        const int w = sSpriteSizes[shape][a1 >> 14][0] * 8, h = sSpriteSizes[shape][a1 >> 14][1] * 8;
         const int px = x + (int)(a1 & 0x1FF) - (a1 & 0x100 ? 512 : 0), py = y + (int)(a0 & 0xFF) - (a0 & 0x80 ? 256 : 0);
         for (int r = 0; r < h; r++) {
             for (int c = 0; c < w; c++) {
@@ -613,14 +615,130 @@ static void Amount(int x, int y, int value, int max)
 }
 
 // Before a game is loaded.
+// Samus in the elevator, as in the scenes between sectors: the shaft and its
+// rails go down behind her and a light passes over her. 240x160 pixels
+// enlarged 1.5 times, like the top screen's.
+enum { ELEVATOR_ROWS = 160, SAMUS_X = 120, SAMUS_Y = 120, RAIL_X = 120, RAIL_Y = 104 };
+
+static struct {
+    bool ready, failed;
+    uint32_t* shaft; // 256x256
+    uint32_t* light; // 256x256
+    uint32_t* rail;  // 256x256, 0 = transparent
+    uint32_t* samus; // 256x256
+} sElevator;
+
+static void ComposeSprite(const unsigned short* p, const uint8_t* tiles, const uint32_t* pal, int x, int y, uint32_t* out)
+{
+    // The first ones are in front.
+    for (int part = *p - 1; part >= 0; part--) {
+        const unsigned a0 = p[1 + part * 3], a1 = p[2 + part * 3], a2 = p[3 + part * 3];
+        const unsigned shape = a0 >> 14;
+        if (shape > 2)
+            continue;
+        const int w = sSpriteSizes[shape][a1 >> 14][0] * 8, h = sSpriteSizes[shape][a1 >> 14][1] * 8;
+        for (int r = 0; r < h; r++) {
+            for (int c = 0; c < w; c++) {
+                const int sx = a1 & 0x1000 ? w - 1 - c : c, sy = a1 & 0x2000 ? h - 1 - r : r;
+                const unsigned tile = ((a2 & 0x3FF) + sy / 8 * 32 + sx / 8) & 0x3FF;
+                const int v = tiles[tile * 32 + sy % 8 * 4 + sx % 8 / 2] >> (sx & 1) * 4 & 15;
+                const unsigned px = (x + a1 + c) & 0x1FF, py = (y + a0 + r) & 0xFF;
+                if (v && px < 256)
+                    out[py * 256 + px] = pal[(a2 >> 12) * 16 + v];
+            }
+        }
+    }
+}
+
+static void PrepareElevator(void)
+{
+    struct PortElevatorArt art;
+    uint32_t pal[256];
+    uint16_t map[32 * 32];
+    uint8_t* gfx = calloc(1, 0x10000);
+    uint8_t* obj = calloc(1, 0x8000 + 0x4000);
+
+    sElevator.shaft = calloc(4 * 256 * 256, sizeof(uint32_t));
+    if (!gfx || !obj || !sElevator.shaft) {
+        Port_Log("no memory for the title's picture");
+        free(gfx);
+        free(obj);
+        free(sElevator.shaft);
+        sElevator.shaft = NULL;
+        sElevator.failed = true;
+        return;
+    }
+    sElevator.light = sElevator.shaft + 256 * 256;
+    sElevator.rail = sElevator.light + 256 * 256;
+    sElevator.samus = sElevator.rail + 256 * 256;
+
+    Port_ElevatorArt(&art);
+    LZ77UncompWram(art.bgGfxLz, gfx);
+    LZ77UncompWram(art.objGfxLz, obj + 0x2000);
+    for (int i = 0; i < 256; i++)
+        pal[i] = Color(i < 0xB0 ? art.bgPal + i * 2 : art.textPal + i * 2);
+    for (int layer = 0; layer < 2; layer++) {
+        uint32_t* out = layer ? sElevator.light : sElevator.shaft;
+        memset(map, 0, sizeof(map));
+        LZ77UncompWram(layer ? art.lightLz : art.shaftLz, map);
+        for (int y = 0; y < 256; y++) {
+            for (int x = 0; x < 256; x++) {
+                const unsigned e = map[y / 8 * 32 + x / 8];
+                const int tx = e & 0x400 ? 7 - x % 8 : x % 8, ty = e & 0x800 ? 7 - y % 8 : y % 8;
+                const int v = gfx[(e & 0x3FF) * 32 + ty * 4 + tx / 2] >> (tx & 1) * 4 & 15;
+                out[y * 256 + x] = v ? pal[(e >> 12) * 16 + v] : layer ? 0 : 0xFF000000u;
+            }
+        }
+    }
+    for (int i = 0; i < 6 * 16; i++)
+        pal[i] = Color(art.objPal + i * 2);
+    ComposeSprite(art.samus, obj, pal, SAMUS_X, SAMUS_Y, sElevator.samus);
+    ComposeSprite(art.rail, obj, pal, RAIL_X, RAIL_Y, sElevator.rail);
+    free(gfx);
+    free(obj);
+    sElevator.ready = true;
+}
+
+// A light of 16ths over a color, each part up to its limit.
+static uint32_t Lit(uint32_t c, uint32_t light, int sixteenths)
+{
+    uint32_t out = 0xFF000000u;
+
+    for (int shift = 0; shift < 24; shift += 8)
+        out |= (uint32_t)MinI((int)(c >> shift & 255) + (int)(light >> shift & 255) * sixteenths / 16, 248) << shift;
+    return out;
+}
+
 static void DrawTitle(const View* v)
 {
-    Fill(0, 0, W, PANEL_H, NAVY);
-    for (int x = 0; x < W; x += 8)
-        Fill(x, 0, 1, PANEL_H, PANEL);
-    for (int y = 0; y < PANEL_H; y += 8)
-        Fill(0, y, W, 1, PANEL);
-    CopyStatus(80, 40, 64, 112, 128, 48, CYAN); // without the lines to the equipment
+    if (!sElevator.ready && !sElevator.failed)
+        PrepareElevator();
+    if (sElevator.ready) {
+        const int t = v->icon;
+        // The light grows and fades between 4 and 10 parts of 16.
+        const int step = t / 4 % 12, strength = 4 + (step < 6 ? step : 12 - step);
+        for (int y = 0; y < PANEL_H; y++) {
+            const int gy = MaxI(y - 6, 0) * 2 / 3;
+            const uint32_t* shaft = sElevator.shaft + ((gy - t) & 255) * 256;
+            const uint32_t* light = sElevator.light + ((gy - t * 3) & 255) * 256;
+            const uint32_t* rail = sElevator.rail + ((gy - t * 2) & 255) * 256;
+            const uint32_t* samus = sElevator.samus + gy * 256;
+            const uint32_t* frame = sFrame + y * W;
+            uint32_t* dst = sPx + y * sPitch;
+            for (int x = 0; x < W; x++) {
+                const int gx = (x + 20) * 2 / 3;
+                if (frame[x])
+                    dst[x] = frame[x];
+                else if (samus[gx])
+                    dst[x] = light[gx] ? Lit(samus[gx], light[gx], strength) : samus[gx];
+                else
+                    dst[x] = rail[gx] ? rail[gx] : shaft[gx];
+            }
+        }
+    } else {
+        Fill(0, 0, W, PANEL_H, NAVY);
+        CopyStatus(80, 40, 64, 112, 128, 48, CYAN); // without the lines to the equipment
+    }
     DrawFrame(v, "METROID FUSION");
 }
 
@@ -826,6 +944,10 @@ bool Port_BottomSnapshot(void)
     if (!v->title && !v->dark && v->page == PAGE_MAP) {
         UpdateCamera(v);
         v->icon = (int)(Port_FrameCount() / 16 % 64);
+    } else if (v->title && v->page == PAGE_SAMUS) {
+        // Only the picture's own steps: a new one every 4 frames, for as long
+        // as all of its cycles take (256 lines, 48 of the light's strength).
+        v->icon = (int)(Port_FrameCount() / 4 * 4 % (256 * 3));
     } else {
         v->icon = 0;
     }

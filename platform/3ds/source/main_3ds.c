@@ -886,7 +886,9 @@ static void BottomUpdate(void)
         const struct tm* t = localtime(&now);
         Port_BottomSetClock(t->tm_hour, t->tm_min);
     }
-    if (!sBottomThread || sBottomBusy || (ticks % 16 != 0 && !(sTouching && ticks % 2 == 0)))
+    // The title's picture moves.
+    const unsigned rate = sTouching ? 2 : Port_ExtrasStatus()->title ? 4 : 16;
+    if (!sBottomThread || sBottomBusy || ticks % rate != 0)
         return;
     sBottomDraw = Port_BottomSnapshot();
     if (sBottomDraw || sSettingsSave || sLaterReady) {
