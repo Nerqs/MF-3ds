@@ -35,6 +35,7 @@ static struct {
 // Placement of the last wide frame (-1: the last frame wasn't wide).
 static int sOrigin = -1;
 static int sLastCameraX;
+static int sVisL, sVisR; // columns of the frame that show room
 
 static uint32_t sWide[PORT_MAX_SCREEN_WIDTH * GBA_SCREEN_HEIGHT];
 
@@ -79,7 +80,8 @@ static int Clamp(int v, int lo, int hi)
     return v < lo ? lo : v > hi ? hi : v;
 }
 
-static const uint32_t* RenderWide(void)
+// Where the GBA screen goes in the wide frame, and which of its columns are room.
+static void Place(void)
 {
     const int w = sWidth;
     const int extra = (w - GBA_SCREEN_WIDTH) / 2;
@@ -105,9 +107,17 @@ static const uint32_t* RenderWide(void)
         sOrigin = sOrigin - 2 > target ? sOrigin - 2 : target;
     sLastCameraX = cam;
 
-    const int origin = sOrigin;
-    const int visL = Clamp(left - cam + origin, 0, w);
-    const int visR = Clamp(right - cam + origin, visL, w);
+    sVisL = Clamp(left - cam + sOrigin, 0, w);
+    sVisR = Clamp(right - cam + sOrigin, sVisL, w);
+}
+
+static const uint32_t* RenderWide(void)
+{
+    const int w = sWidth;
+    const int extra = (w - GBA_SCREEN_WIDTH) / 2;
+
+    Place();
+    const int origin = sOrigin, visL = sVisL, visR = sVisR;
 
     virtuappu_mode1_ws_active = 1;
     virtuappu_mode1_ws_origin = origin;
@@ -177,3 +187,46 @@ const uint32_t* Port_WideRenderFrame(int* width)
     }
     return sWide;
 }
+
+#ifdef __3DS__
+static bool sPlaced;
+
+void Port_WideNextFrame(void)
+{
+    sPlaced = sFrame.set && sWidth > GBA_SCREEN_WIDTH;
+    sFrame.set = false;
+    if (sPlaced)
+        Place();
+    else
+        sOrigin = -1;
+}
+
+bool Port_WidePlacement(int* origin, int* left, int* right)
+{
+    *origin = sPlaced ? sOrigin : Port_WideExtra();
+    *left = sPlaced ? sVisL : *origin;
+    *right = sPlaced ? sVisR : *origin + GBA_SCREEN_WIDTH;
+    return sPlaced;
+}
+
+int Port_WideSpriteColumn(int slot, int x)
+{
+    int wrap = GBA_SCREEN_WIDTH, shift = 0;
+
+    switch (sFrame.tags[slot]) {
+    case PORT_WIDE_OAM_WORLD:
+        wrap = sWidth - sOrigin;
+        break;
+    case PORT_WIDE_OAM_HUD_LEFT:
+        shift = sVisL - sOrigin;
+        break;
+    case PORT_WIDE_OAM_HUD_RIGHT:
+        shift = sVisR - GBA_SCREEN_WIDTH - sOrigin;
+        break;
+    case PORT_WIDE_OAM_CENTER:
+        shift = Port_WideExtra() - sOrigin;
+        break;
+    }
+    return (x >= wrap ? x - 512 : x) + shift;
+}
+#endif

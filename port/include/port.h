@@ -96,6 +96,15 @@ void Port_WideSetWidth(int width);
 int Port_WideWidth(void);
 // Renders this frame's picture; *width is its width (Port_WideWidth()).
 const uint32_t* Port_WideRenderFrame(int* width);
+#ifdef __3DS__
+// The 3DS draws the wide frame itself (platform/3ds/gpu). Once a frame, drawn or not:
+void Port_WideNextFrame(void);
+// Column of the GBA screen in the wide frame and the columns that show room.
+// False: not a wide frame.
+bool Port_WidePlacement(int* origin, int* left, int* right);
+// Column of a sprite (OAM entry and its 9-bit x), from the GBA screen's.
+int Port_WideSpriteColumn(int slot, int x);
+#endif
 
 // One GBA frame: VBlank IRQ, scanline render with HBlank/VCount IRQs,
 // present, input, pacing. Called from the game's Halt/VBlankIntrWait.

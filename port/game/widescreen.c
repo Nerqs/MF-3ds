@@ -29,6 +29,7 @@
 
 #include "structs/bg_clip.h"
 #include "structs/clipdata.h"
+#include "structs/connection.h"
 #include "structs/room.h"
 #include "structs/scroll.h"
 #include "structs/sprite.h"
@@ -148,6 +149,72 @@ static void RefreshTilemaps(s32 extra)
     }
 }
 
+// Blocks of a column that aren't empty.
+static s32 CountBlocks(s32 bg, s32 x, s32 yStart, s32 yEnd)
+{
+    s32 width = gBackgroundsData.backgrounds[bg].width;
+    s32 count = 0;
+    s32 y;
+
+    if (x < 0 || x >= width)
+        return 0;
+    if (yEnd > gBackgroundsData.backgrounds[bg].height)
+        yEnd = gBackgroundsData.backgrounds[bg].height;
+    for (y = yStart; y < yEnd; y++)
+        count += gBackgroundsData.backgrounds[bg].pDecomp[y * width + x] != 0;
+    return count;
+}
+
+// How far past an edge the room goes on: in some rooms a background stops
+// there (never meant to be seen), and it shows as a strip of another color.
+static s32 BlocksBehind(s32 edge, s32 step, s32 yStart, s32 yEnd)
+{
+    s32 blocks;
+    s32 bg;
+    s32 count;
+    u16 props;
+
+    for (blocks = 0; blocks < SCREEN_X_PADDING; blocks++)
+    {
+        if (edge + step * (blocks + 1) < 0 || edge + step * (blocks + 1) >= gBackgroundsData.clipdataWidth)
+            break;
+        for (bg = 0; bg < 3; bg++)
+        {
+            props = bg == 0 ? gCurrentRoomEntry.bg0Prop : bg == 1 ? gCurrentRoomEntry.bg1Prop : gCurrentRoomEntry.bg2Prop;
+            if (!(props & BG_PROP_RLE_COMPRESSED))
+                continue;
+            count = CountBlocks(bg, edge, yStart, yEnd);
+            if (count * 4 >= yEnd - yStart && CountBlocks(bg, edge + step * (blocks + 1), yStart, yEnd) * 4 < count * 3)
+                return blocks;
+        }
+    }
+    return blocks;
+}
+
+static void BehindEdges(s32 left, s32 right, s32 top, s32 bottom, s32* pLeft, s32* pRight)
+{
+    // Only worked out when the room or the area changes.
+    static s32 sKey[4] = { -1, -1, -1, -1 };
+    static s32 sLeft;
+    static s32 sRight;
+    s32 room = gCurrentArea << 8 | gCurrentRoom;
+
+    // While a door fades out the next room may already be loaded.
+    if (gSubGameMode1 == SUB_GAME_MODE_LOADING_ROOM)
+        sKey[0] = -1;
+    else if (sKey[0] != room || sKey[1] != left || sKey[2] != right || sKey[3] != top)
+    {
+        sKey[0] = room;
+        sKey[1] = left;
+        sKey[2] = right;
+        sKey[3] = top;
+        sLeft = BLOCK_TO_SUB_PIXEL(BlocksBehind(SUB_PIXEL_TO_BLOCK(left), -1, SUB_PIXEL_TO_BLOCK(top), SUB_PIXEL_TO_BLOCK(bottom)));
+        sRight = BLOCK_TO_SUB_PIXEL(BlocksBehind(SUB_PIXEL_TO_BLOCK(right) - 1, 1, SUB_PIXEL_TO_BLOCK(top), SUB_PIXEL_TO_BLOCK(bottom)));
+    }
+    *pLeft = sLeft;
+    *pRight = sRight;
+}
+
 void Port_WideInGameFrame(s32 hudEnd, s32 drewOam)
 {
     static u8 sTags[OAM_BUFFER_DATA_SIZE];
@@ -155,6 +222,11 @@ void Port_WideInGameFrame(s32 hudEnd, s32 drewOam)
     s32 i;
     s32 left;
     s32 right;
+    s32 top;
+    s32 bottom;
+    s32 pad;
+    s32 behindLeft;
+    s32 behindRight;
     struct Scroll* pScroll;
 
     if (extra == 0)
@@ -181,6 +253,8 @@ void Port_WideInGameFrame(s32 hudEnd, s32 drewOam)
     // the whole room minus its 2-block border.
     left = BLOCK_TO_SUB_PIXEL(gBackgroundsData.clipdataWidth);
     right = 0;
+    top = BLOCK_TO_SUB_PIXEL(gBackgroundsData.clipdataHeight);
+    bottom = 0;
     if (gCurrentRoomEntry.scrollsFlag == ROOM_SCROLLS_FLAG_HAS_SCROLLS)
     {
         for (i = 0, pScroll = gCurrentScrolls; i < 2; i++, pScroll++)
@@ -191,12 +265,31 @@ void Port_WideInGameFrame(s32 hudEnd, s32 drewOam)
                 left = pScroll->xStart;
             if (pScroll->xEnd > right)
                 right = pScroll->xEnd;
+            if (pScroll->yStart < top)
+                top = pScroll->yStart;
+            if (pScroll->yEnd > bottom)
+                bottom = pScroll->yEnd;
         }
     }
     if (right <= left)
     {
         left = SCREEN_X_BLOCK_PADDING;
         right = BLOCK_TO_SUB_PIXEL(gBackgroundsData.clipdataWidth) - SCREEN_X_BLOCK_PADDING;
+        top = SCREEN_Y_BLOCK_PADDING;
+        bottom = BLOCK_TO_SUB_PIXEL(gBackgroundsData.clipdataHeight) - SCREEN_Y_BLOCK_PADDING;
+    }
+
+    // An area as wide as the GBA screen (a lot of them are) would leave black
+    // on the sides: show what the room has behind its edges there.
+    pad = PIXEL_TO_SUB_PIXEL(SCREEN_SIZE_X + 2 * extra) - (right - left);
+    if (pad > 0)
+    {
+        BehindEdges(left, right, top, bottom, &behindLeft, &behindRight);
+        i = behindLeft < pad / 2 ? behindLeft : pad / 2;
+        if (behindRight < pad - i)
+            i = behindLeft < pad - behindRight ? behindLeft : pad - behindRight;
+        left -= i;
+        right += behindRight < pad - i ? behindRight : pad - i;
     }
 
     Port_WideSetFrame(sTags, SUB_PIXEL_TO_PIXEL(gBg1XPosition), SUB_PIXEL_TO_PIXEL(left),

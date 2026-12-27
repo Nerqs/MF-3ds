@@ -13,9 +13,17 @@
 #define PORT_BOTTOM_W 320
 #define PORT_BOTTOM_H 240
 
+enum {
+    PORT_PICTURE_WIDE,   // more of the room on the sides: the whole screen
+    PORT_PICTURE_SCALED, // the GBA's picture, 360x240
+    PORT_PICTURE_PIXELS, // the GBA's picture, 240x160
+    PORT_PICTURE_COUNT
+};
+#define PORT_PICTURE_WIDE_W 268 // 402 pixels when enlarged 1.5 times
+
 typedef struct PortBottomSettings {
     int spoilers;    // show every room of the map
-    int smallPicture; // top screen: 240x160 pixels as they are, not enlarged
+    int picture;     // top screen, one of PORT_PICTURE_*
     int volume;      // 0-10
     int swapButtons; // A shoots and B jumps
     int armToggle;   // R switches missiles on and off instead of being held

@@ -173,6 +173,10 @@ void Port_GameStatus(struct PortGameStatus* status);
  * energy, poses... isn't reported as an event. */
 void Port_GameStatusReset(void);
 
+/* Missiles were switched on instead of holding R (port/src/bottom_screen.c):
+ * a diffusion missile then charges while fire is held, not all the time. */
+int Port_MissileChargesWithFire(void);
+
 /* Widescreen (port/src/widescreen.c). Extra columns the frame has on each
  * side of the GBA screen (0 = option off). */
 int Port_WideExtra(void);

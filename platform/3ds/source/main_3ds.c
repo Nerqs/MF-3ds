@@ -170,7 +170,7 @@ C3D_RenderTarget* Platform3DS_TopTarget(void)
 
 bool Platform3DS_Scaled(void)
 {
-    return !gPortBottomSettings.smallPicture;
+    return gPortBottomSettings.picture != PORT_PICTURE_PIXELS;
 }
 
 static bool VideoInit(void)
@@ -786,7 +786,7 @@ static const struct {
     int max;
 } sSettings[] = {
     { "spoilers", &gPortBottomSettings.spoilers, 1 },
-    { "small_picture", &gPortBottomSettings.smallPicture, 1 },
+    { "picture", &gPortBottomSettings.picture, PORT_PICTURE_COUNT - 1 },
     { "volume", &gPortBottomSettings.volume, 10 },
     { "swap_buttons", &gPortBottomSettings.swapButtons, 1 },
     { "arm_toggle", &gPortBottomSettings.armToggle, 1 },
@@ -925,10 +925,13 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         } else {
             C3D_TexSetFilter(&sTopTex, GPU_NEAREST, GPU_NEAREST);
             BeginScreen(sTop);
-            if (!gPortBottomSettings.smallPicture)
-                DrawImage(&sTopTex, 240, 160, 20, 0, 360, 240);
-            else
+            if (Platform3DS_Scaled()) {
+                int origin, left, right;
+                const bool wide = Port_WidePlacement(&origin, &left, &right);
+                DrawImage(&sTopTex, 240, 160, wide ? origin * 1.5f - 1 : 20, 0, 360, 240);
+            } else {
                 DrawImage(&sTopTex, 240, 160, 80, 40, 240, 160);
+            }
         }
         if (sBottomDirty) {
             BeginScreen(sBottom);
@@ -951,6 +954,7 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         }
     }
     PerfFrame(worked, submit, picture);
+    Port_WideSetWidth(gPortBottomSettings.picture == PORT_PICTURE_WIDE ? PORT_PICTURE_WIDE_W : GBA_SCREEN_WIDTH);
     return true;
 }
 
@@ -1252,7 +1256,9 @@ bool Port_HostInit(const PortHostConfig* cfg)
 #endif
 #if defined(PORT_DEV_COMPARE) || defined(PORT_DEV_FRAMES)
     ReadDevEnvironment();
-    gPortBottomSettings.smallPicture = true;
+#endif
+#ifdef PORT_DEV_COMPARE
+    gPortBottomSettings.picture = PORT_PICTURE_PIXELS;
 #endif
 #ifdef PORT_DEV_WARP
     setenv("MF_WARP", PORT_DEV_WARP, 1); // docs/PORT.md

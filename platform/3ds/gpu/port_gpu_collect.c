@@ -2221,24 +2221,26 @@ static void CollectBgLayer(int bgIndex) {
             if (y1 > (float)((tyMax + 1) * 8 - fineY)) y1 = (float)((tyMax + 1) * 8 - fineY);
         }
         const float sh = ATLAS_UV_TIE_SHIFT;
+        /* The strips' width: what the view shows, and a tile more on each side. */
+        const int stripL = 8 + sWideMarginX - lsX, stripW = stripL + 240 + sWideMarginX + lsX + 8;
         int y = 0;
         while (lineH || lineV) {
             /* A strip per run of lines with the same scroll. */
             const int start = y;
             const int h = lineH ? lineH[y] & 0x1FF : scrollX, v = lineV ? lineV[y] & 0x1FF : scrollY;
             while (++y < 160 && (!lineH || (lineH[y] & 0x1FF) == h) && (!lineV || (lineV[y] & 0x1FF) == v)) {}
-            const float su = ((float)(h - 8) + sh) / (float)LM_W, sv = ((float)(v + start) + sh) / (float)LM_H;
+            const float su = ((float)(h - stripL) + sh) / (float)LM_W, sv = ((float)(v + start) + sh) / (float)LM_H;
             sLineSubtex[bgIndex][start] = (PortGpuSubtex){
-                .width = 256, .height = (uint16_t)(y - start),
-                .u0 = su, .u1 = su + 256.0f / (float)LM_W,
+                .width = (uint16_t)stripW, .height = (uint16_t)(y - start),
+                .u0 = su, .u1 = su + (float)stripW / (float)LM_W,
                 .v0 = sv, .v1 = sv + (float)(y - start) / (float)LM_H,
             };
             const int strip = AllocDrawItemSubtex(&sLineSubtex[bgIndex][start], (3 - priority) * 10 + (3 - bgIndex));
             if (strip >= 0) {
                 DrawItem* item = &sDrawItems[strip];
                 item->img.tex = gPortGpuLayerTex[bgIndex];
-                item->x = -8.0f; item->y = (float)start;
-                item->w = 256.0f; item->h = (float)(y - start);
+                item->x = (float)-stripL + sCollectOffX; item->y = (float)start;
+                item->w = (float)stripW; item->h = (float)(y - start);
                 item->angle = 0.0f;
                 item->depthTier = (int8_t)PortStereoDepth_BgTier(&sDepthState, bgIndex);
                 item->blendAlpha = blendAlpha;
@@ -2776,7 +2778,11 @@ static void CollectSprite(int oamIndex, bool obj1D) {
     /* Rooms and cutscenes tag their sprites (sprite.c, ProcessCutsceneOam), each from a clean
      * slate every frame; the other scenes do not, and their tags would be left over from play. */
     const bool tagged = !sWideScene || gMainGameMode == 10; /* GM_CUTSCENE */
-    if (sWideOn && tagged && PortWide_SlotOrigin(oamIndex, &originY, &originX)) {
+    if (sWideOn && !sWideScene) {
+        extern int Port_WideSpriteColumn(int slot, int x);
+        if (y >= 160) y -= 256;
+        x = Port_WideSpriteColumn(oamIndex, x);
+    } else if (sWideOn && tagged && PortWide_SlotOrigin(oamIndex, &originY, &originX)) {
         /* The game recorded where this sprite really is, so pick the wrap of
          * y / x that lands nearest it. Exact for any part within 128 px
          * vertically / 256 horizontally of the origin, i.e. all of them. */
@@ -3389,7 +3395,22 @@ static WideView sHeld;
 static bool sHeldValid, sLeaving, sTunnelStarted;
 static int sTunnelX0, sTunnelY0;
 
+/* Metroid Fusion: the port already places the view inside the part of the room
+ * the camera may show (port/src/widescreen.c). */
 static void ComputeWideView(void) {
+    extern bool Port_WidePlacement(int* origin, int* left, int* right);
+    int origin, left, right;
+    Port_WidePlacement(&origin, &left, &right);
+    sWideView = (WideView){ 0 };
+    sWideView.shiftX = sWideMarginX - origin;
+    sWideView.hiX = 240;
+    sWideView.hiY = sWideView.maskB = 160;
+    sWideView.maskL = left - origin;
+    sWideView.maskR = right - origin;
+}
+
+#if 0 /* Zero Mission's */
+static void ComputeWideViewMzm(void) {
     extern void PortPpuMzm_ScreenOrigin(int* outX, int* outY);
     WideView* v = &sWideView;
     /* Leaving a room. From the moment a room is left (SUB_GAME_MODE_LOADING_ROOM,
@@ -3492,6 +3513,7 @@ static void ComputeWideView(void) {
     sHeld = *v;
     sHeldValid = true;
 }
+#endif
 
 /* WIDE view for a scene (PortWide_SceneActive). There is no room: the extent
  * is the picture in the scene's background BG. The BG is 256 or 512 px on each

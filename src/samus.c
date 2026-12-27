@@ -1118,6 +1118,13 @@ u8 SamusCheckShooting(void)
 
             fired++;
         }
+        else if (Port_MissileChargesWithFire() && !(gButtonInput & KEY_B) && gSamusData.weaponHighlighted & WH_MISSILES &&
+            gSamusEnvironmentalEffects[1].externalTimer >= CHARGE_MISSILE_THRESHOLD)
+        {
+            // Fire released after charging a diffusion missile
+            gSamusData.newProjectile = NEW_PROJ_MISSILE;
+            fired++;
+        }
     }
 
     if (!fired)
@@ -1383,7 +1390,13 @@ void SamusUpdateHighlightedWeaponsAndCharge(void)
     if (weaponHighlight == WH_MISSILES && gEquipment.weaponsStatus & MBF_DIFFUSION_MISSILES)
     {
         // Update diffusion missiles charge counter
-        if ((s8)gSamusEnvironmentalEffects[1].externalTimer >= 0)
+        if (Port_MissileChargesWithFire() && !(gButtonInput & KEY_B))
+        {
+            // Fire released: a charged one waits to be shot (SamusCheckShooting)
+            if (gSamusEnvironmentalEffects[1].externalTimer < CHARGE_MISSILE_THRESHOLD)
+                gSamusEnvironmentalEffects[1].externalTimer = 0;
+        }
+        else if ((s8)gSamusEnvironmentalEffects[1].externalTimer >= 0)
             APPLY_DELTA_TIME_INC(gSamusEnvironmentalEffects[1].externalTimer);
     }
     else

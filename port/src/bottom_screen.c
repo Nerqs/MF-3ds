@@ -690,6 +690,8 @@ static bool MenuReady(int menu)
     return menu != MENU_STATES && menu != MENU_ITEMS;
 }
 
+static const char* const sPictureNames[PORT_PICTURE_COUNT] = { "Tela inteira", "Normal", "Original 1:1" };
+
 static int MenuRows(int menu, PortBottomSettings* set, Row* rows)
 {
     int n = 0;
@@ -714,7 +716,7 @@ static int MenuRows(int menu, PortBottomSettings* set, Row* rows)
         ROW("SPOILERS (mapa todo)", &set->spoilers, 2, set->spoilers ? "Sim" : "Não");
         break;
     case MENU_SCREEN:
-        ROW("Tamanho", &set->smallPicture, 2, set->smallPicture ? "Original" : "Tela cheia");
+        ROW("Imagem", &set->picture, PORT_PICTURE_COUNT, "%s", sPictureNames[set->picture]);
         break;
     case MENU_SOUND:
         ROW("Volume", &set->volume, 11, "%d", set->volume);
@@ -1079,12 +1081,20 @@ void Port_BottomSetInfo(const char* version, const char* console)
     sConsole = console;
 }
 
+static bool sFireCharges;
+
+int Port_MissileChargesWithFire(void)
+{
+    return sFireCharges;
+}
+
 uint16_t Port_BottomGameKeys(uint16_t keys)
 {
     const struct PortGameStatus* s = Port_ExtrasStatus();
     bool* arm = s->ball ? &sNow.armBombs : &sNow.armMissiles;
     const bool r = (keys & PORT_KEY_R) != 0;
 
+    sFireCharges = false;
     if (!s->playing || s->demo) {
         sHeldR = r;
         return keys;
@@ -1097,6 +1107,7 @@ uint16_t Port_BottomGameKeys(uint16_t keys)
         keys ^= PORT_KEY_R; // on: holding R goes back to the beam
     }
     sHeldR = r;
+    sFireCharges = sNow.armMissiles;
     return keys;
 }
 

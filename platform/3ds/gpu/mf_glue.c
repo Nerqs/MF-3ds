@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the Zero Mission GPU renderer asks the rest of that port for: wide
 // view, generated scene pictures, layer corrections, stereo overrides. This
-// port has none of them (yet), so everything answers "no".
+// port has none of them (yet), so everything but the wide view answers "no".
 #include "port_cutscene_depth.h"
 #include "port_gba_bezel.h"
 #include "port_haze.h"
@@ -53,10 +53,19 @@ int PortPpuMzm_WideLayerDivisor(int bg, int vertical) { return 1; }
 
 // ---- wide view -------------------------------------------------------------------
 
-bool PortWide_Selected(void) { return false; }
-bool PortWide_GameActive(void) { return false; }
+// The game keeps its 240 columns; port/src/widescreen.c says where they go in
+// the wide frame (MfWide, asked by port_gpu_collect.c once per picture).
+extern bool Port_WidePlacement(int* origin, int* left, int* right);
+extern int Port_WideExtra(void);
+
+bool PortWide_Selected(void) { return Port_WideExtra() > 0; }
+bool PortWide_GameActive(void)
+{
+    int origin, left, right;
+    return Port_WidePlacement(&origin, &left, &right);
+}
 bool PortWide_SceneActive(void) { return false; }
-int PortWide_MarginX(void) { return 0; }
+int PortWide_MarginX(void) { return Port_WideExtra(); }
 int PortWide_MarginY(void) { return 0; }
 void PortWide_SetFrameDrawn(bool drawn) {}
 bool PortWide_SlotOrigin(int oamIndex, int* outY, int* outX) { return false; }

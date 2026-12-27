@@ -1357,7 +1357,7 @@ void Port_GpuRenderer_DrawFrame(void) {
                 const int start = y;
                 while (++y < 160 && gMfLineBackdrop[y] == gMfLineBackdrop[start]) {}
                 const float top = floorf(screenBaseY + (float)start * scaleY + 0.5f);
-                C2D_DrawRectSolid(screenBaseX, top, 0.0f, nativeWidth * scaleX,
+                C2D_DrawRectSolid(sWideOn ? 0.0f : screenBaseX, top, 0.0f, sWideOn ? 400.0f : nativeWidth * scaleX,
                                   floorf(screenBaseY + (float)y * scaleY + 0.5f) - top, BackdropColor(gMfLineBackdrop[start]));
             }
             C2D_Flush();
@@ -1507,9 +1507,12 @@ void Port_GpuRenderer_DrawFrame(void) {
             for (int y = 0; y < 160;) {
                 const int start = y;
                 while (++y < 160 && gMfLineWin1[y] == gMfLineWin1[start]) {}
-                const int l = gMfLineWin1[start] >> 8;
-                const int r = (gMfLineWin1[start] & 0xFF) > 240 ? 240 : gMfLineWin1[start] & 0xFF;
+                int l = gMfLineWin1[start] >> 8;
+                int r = (gMfLineWin1[start] & 0xFF) > 240 ? 240 : gMfLineWin1[start] & 0xFF;
                 if (l >= r) continue;
+                /* In a wide view an edge at the GBA screen's edge is past it. */
+                if (sWideOn && l == 0) l = -160;
+                if (sWideOn && r == 240) r = 400;
                 const float x0 = floorf(worldBaseX + (float)l * scaleX + 0.5f), y0 = floorf(worldBaseY + (float)start * scaleY + 0.5f);
                 const C2D_DrawParams span = { { x0, y0, floorf(worldBaseX + (float)r * scaleX + 0.5f) - x0,
                                                 floorf(worldBaseY + (float)y * scaleY + 0.5f) - y0 }, { 0.0f, 0.0f }, 0.5f, 0.0f };
