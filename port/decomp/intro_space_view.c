@@ -1082,3 +1082,16 @@ void unk_94e80(void)
 {
     return;
 }
+
+// PORT: the same scene on the 3DS's bottom screen, during the title.
+#include "../include/bottom_art.h"
+
+void Port_ShipArt(struct PortShipArt* pArt)
+{
+    s32 i;
+
+    for (i = 0; i < PORT_SHIP_GFX_PARTS; i++)
+        pArt->gfxLz[i] = sIntroSamusSittingBgGfxPointers[i];
+    pArt->mapLz = sIntroSpaceView_658be0;
+    pArt->pal = (const u8*)sIntroSpaceViewPal_6591e4;
+}

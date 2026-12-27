@@ -2078,21 +2078,3 @@ void unk_9bfb8(struct CutsceneOam* pOam)
         pOam->exists = FALSE;
     }
 }
-
-// PORT: the same scene on the 3DS's bottom screen, during the title.
-#include "../include/bottom_art.h"
-
-void Port_ElevatorArt(struct PortElevatorArt* pArt)
-{
-    const s32 cutscene = 2 - 1;
-
-    pArt->bgGfxLz = sMonologueBgGfxPointers[cutscene];
-    pArt->shaftLz = sMonologueTilemapPointers[cutscene];
-    pArt->lightLz = sMonologueTextTilemap_663598;
-    pArt->objGfxLz = sMonologueObjGfxPointers[cutscene];
-    pArt->textPal = (const u8*)sMonologueTextPal_6636a0;
-    pArt->bgPal = (const u8*)sMonologueBgPalPointers[cutscene];
-    pArt->objPal = (const u8*)sMonologueObjPalPointers[cutscene];
-    pArt->samus = sMonologueOamPointers[cutscene][0]->pFrame;
-    pArt->rail = sMonologueOamPointers[cutscene][1]->pFrame;
-}
