@@ -344,6 +344,7 @@ static struct {
     u64 work, workMax, since;
     u64 gpuWait, submit, late; // GPU still busy, uploads + draw, frames started late
     u64 part[PORT_PERF_COUNT];
+    float gpuDraw; // ms
 } sPerf;
 static u64 sPartStart;
 
@@ -371,6 +372,7 @@ const int16_t* gMfLineV[4];
 const uint16_t* gMfLineBackdrop;
 
 static u32 sGpuPictures, sCpuPictures;
+static u64 sGpuCollect; // CPU time preparing the GPU's pictures
 
 static void BeginFrame(void)
 {
@@ -407,6 +409,14 @@ static bool BlendingFits(const uint8_t* io)
     const int enabled = io[1], effect = io[0x50] >> 6;
     const int first = io[0x50] & enabled & 0x0F, second = io[0x51];
 
+    // Semi-transparent sprites over a backdrop that isn't a target (ending).
+    if ((enabled & 0x10) && !(second & 0x20)) {
+        const uint16_t* oam = (const uint16_t*)gPortOam;
+        for (int i = 0; i < 128; i++, oam += 4) {
+            if ((oam[0] & 0xC00) == 0x400 && (oam[0] & 0x300) != 0x200 && (oam[0] & 0xFF) != 0xA0)
+                return false;
+        }
+    }
     if (effect != 1 || !first)
         return true;
     if (enabled & 0x80)
@@ -464,7 +474,9 @@ bool Port_HostDrawPicture(const PortFrameLines* lines)
     }
     if (Port_GpuRenderer_CollectNeedsIdleGpu())
         BeginFrame();
+    const u64 t0 = svcGetSystemTick();
     Port_GpuRenderer_CollectFrame();
+    sGpuCollect += svcGetSystemTick() - t0;
     sGpuPictures++;
     sGpuPicture = true;
     return true;
@@ -481,20 +493,23 @@ static void PerfFrame(u64 work, bool picture)
         return;
     const u64 now = svcGetSystemTick();
     const double ms = 1000.0 / SYSCLOCK_ARM11;
-    Port_Log("perf: %.1f game fps, %.1f pictures/s, cpu %.2f ms avg %.2f max, gpu wait %.2f, submit %.2f, late %lu, underruns %lu dropped %lu, linear free %lu KiB",
+    Port_Log("perf: %.1f game fps, %.1f pictures/s, cpu %.2f ms avg %.2f max, gpu wait %.2f, submit %.2f, late %lu, gpu drawing %.2f, underruns %lu dropped %lu, linear free %lu KiB",
              sPerf.frames * 1000.0 / ((double)(now - sPerf.since) * ms),
              sPerf.pictures * 1000.0 / ((double)(now - sPerf.since) * ms), (double)sPerf.work * ms / sPerf.frames,
              (double)sPerf.workMax * ms,
              (double)sPerf.gpuWait * ms / (sPerf.pictures ? sPerf.pictures : 1),
-             (double)sPerf.submit * ms / (sPerf.pictures ? sPerf.pictures : 1), (unsigned long)sPerf.late, (unsigned long)sUnderruns, (unsigned long)sDropped,
+             (double)sPerf.submit * ms / (sPerf.pictures ? sPerf.pictures : 1), (unsigned long)sPerf.late,
+             (double)sPerf.gpuDraw / (sPerf.pictures ? sPerf.pictures : 1), (unsigned long)sUnderruns, (unsigned long)sDropped,
              (unsigned long)(linearSpaceFree() / 1024));
-    Port_Log("      game %.2f ms/frame, picture %.2f ms/picture (%lu GPU, %lu CPU), sound %.2f ms/frame",
+    Port_Log("      game %.2f ms/frame, picture %.2f ms/picture (%lu GPU at %.2f, %lu CPU), sound %.2f ms/frame",
              (double)sPerf.part[PORT_PERF_GAME] * ms / sPerf.frames,
              (double)sPerf.part[PORT_PERF_PICTURE] * ms / (sPerf.pictures ? sPerf.pictures : 1),
-             (unsigned long)sGpuPictures, (unsigned long)sCpuPictures,
+             (unsigned long)sGpuPictures, (double)sGpuCollect * ms / (sGpuPictures ? sGpuPictures : 1),
+             (unsigned long)sCpuPictures,
              (double)sPerf.part[PORT_PERF_SOUND] * ms / sPerf.frames);
     memset(&sPerf, 0, sizeof(sPerf));
     sGpuPictures = sCpuPictures = 0;
+    sGpuCollect = 0;
     sPerf.since = now;
 }
 
@@ -626,6 +641,7 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         sBottomDirty = false;
         sFrameBegun = false;
         C3D_FrameEnd(0);
+        sPerf.gpuDraw += C3D_GetDrawingTime(); // of the previous picture
         sPerf.submit += svcGetSystemTick() - t1;
         sHaveTop = true;
 #ifdef PORT_DEV_COMPARE
