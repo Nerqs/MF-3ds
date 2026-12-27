@@ -454,6 +454,7 @@ const int16_t* gMfLineH[4];
 const int16_t* gMfLineV[4];
 const uint16_t* gMfLineBackdrop;
 const uint16_t* gMfLineWin1;
+bool gMfObjWindow;
 bool gMfInPlay;
 extern s16 gMainGameMode; // the game's
 
@@ -497,32 +498,136 @@ static const int16_t* LineScroll(const PortFrameLines* lines, int offset, int re
     return changes ? out : NULL;
 }
 
+// Whether a tile of BG `bg` has a transparent pixel on the screen. Only for plain
+// scrolling layers of 16 colours; others count as if they had.
+static bool HasHoles(const uint8_t* io, int bg)
+{
+    uint16_t cnt, scrollX, scrollY;
+    int last = -1;
+
+    memcpy(&cnt, io + 0x08 + bg * 2, sizeof(cnt));
+    memcpy(&scrollX, io + 0x10 + bg * 4, sizeof(scrollX));
+    memcpy(&scrollY, io + 0x12 + bg * 4, sizeof(scrollY));
+    if ((io[0] & 7) || (cnt & 0x80) || gMfLineH[bg] || gMfLineV[bg])
+        return true;
+    const int columns = cnt & 0x4000 ? 64 : 32, rows = cnt & 0x8000 ? 64 : 32;
+    const uint8_t* tiles = gPortVram + ((cnt >> 2) & 3) * 0x4000;
+    const uint16_t* map = (const uint16_t*)(gPortVram + ((cnt >> 8) & 31) * 0x800);
+    const int left = (scrollX & 0x1FF) / 8, top = (scrollY & 0x1FF) / 8;
+
+    for (int y = top; y <= top + GBA_SCREEN_HEIGHT / 8; y++) {
+        if (y == top + GBA_SCREEN_HEIGHT / 8 && !(scrollY & 7))
+            break;
+        for (int x = left; x <= left + GBA_SCREEN_WIDTH / 8; x++) {
+            if (x == left + GBA_SCREEN_WIDTH / 8 && !(scrollX & 7))
+                break;
+            const int tx = x % columns, ty = y % rows;
+            const uint16_t* block = map + ((ty / 32) * (columns / 32) + tx / 32) * 0x400;
+            if (block + 0x400 > (const uint16_t*)(gPortVram + 0x10000))
+                return true;
+            const int tile = block[(ty % 32) * 32 + tx % 32] & 0x3FF;
+            if (tile == last)
+                continue;
+            last = tile;
+            const uint32_t* w = (const uint32_t*)(tiles + tile * 32);
+            if ((const uint8_t*)(w + 8) > gPortVram + 0x10000)
+                return true;
+            for (int i = 0; i < 8; i++) {
+                if (((w[i] | w[i] >> 1 | w[i] >> 2 | w[i] >> 3) & 0x11111111) != 0x11111111)
+                    return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Whether everything that may be behind a sprite of `priority` is a second target:
+// the layers, and the backdrop unless one of them hides it.
+static bool AllBehindIsTarget(const uint8_t* io, int priority)
+{
+    const int enabled = io[1], second = io[0x51];
+    int back = -1;
+
+    for (int bg = 0; bg < 4; bg++) {
+        const int other = io[0x08 + bg * 2] & 3;
+        if (!(enabled & (1 << bg)) || other < priority)
+            continue;
+        if (!(second & (1 << bg)))
+            return false;
+        if (back < 0 || other >= (io[0x08 + back * 2] & 3))
+            back = bg;
+    }
+    return back >= 0 && !HasHoles(io, back);
+}
+
+// Whether each sprite of the OBJ window is also there as a plain sprite: inside the
+// window there is then always a sprite behind the layers. No sprite may blend.
+static bool ObjWindowHasSprites(void)
+{
+    const uint16_t* oam = (const uint16_t*)gPortOam;
+    int plain = 0;
+
+    for (int i = 0; i < 128; i++) {
+        const uint16_t* a = &oam[i * 4];
+        const int mode = a[0] & 0xC00;
+        if ((a[0] & 0x300) == 0x200 || (a[0] & 0xFF) == 0xA0)
+            continue;
+        if (mode == 0x400)
+            return false;
+        if (mode != 0x800)
+            continue;
+        // The pairs come in the same order: go on from the last one found.
+        int tries = 0;
+        for (; tries < 128; tries++, plain = (plain + 1) & 127) {
+            const uint16_t* b = &oam[plain * 4];
+            if (b[0] == (a[0] & ~0xC00) && b[1] == a[1] && ((b[2] ^ a[2]) & 0x3FF) == 0)
+                break;
+        }
+        if (tries == 128)
+            return false;
+    }
+    return true;
+}
+
 // The GPU blends a layer with whatever is behind it. The GBA only does so where
-// that is a second target of BLDCNT: false if some layer behind isn't.
+// that is a second target of BLDCNT: false if some layer behind isn't. Sets
+// gMfObjWindow where the picture needs that window.
 static bool BlendingFits(const uint8_t* io)
 {
     const int enabled = io[1], effect = io[0x50] >> 6;
     const int first = io[0x50] & enabled & 0x0F, second = io[0x51];
+    int seen = enabled;
 
-    // Semi-transparent sprites over a backdrop that isn't a target (ending).
+    // Semi-transparent sprites over a backdrop that isn't a target (story, ending).
     if ((enabled & 0x10) && !(second & 0x20) && (second & 0x1F)) {
         const uint16_t* oam = (const uint16_t*)gPortOam;
+        int priority = 4;
         for (int i = 0; i < 128; i++, oam += 4) {
-            if ((oam[0] & 0xC00) == 0x400 && (oam[0] & 0x300) != 0x200 && (oam[0] & 0xFF) != 0xA0)
-                return false;
+            if ((oam[0] & 0xC00) == 0x400 && (oam[0] & 0x300) != 0x200 && (oam[0] & 0xFF) != 0xA0 &&
+                ((oam[2] >> 10) & 3) < priority)
+                priority = (oam[2] >> 10) & 3;
         }
+        if (priority < 4 && !AllBehindIsTarget(io, priority))
+            return false;
     }
     if (effect != 1 || !first)
         return true;
-    if (enabled & 0x80)
-        return false;
+    if (enabled & 0x80) {
+        // The monologues: one layer blended with the sprites, only inside the window.
+        const int inside = io[0x4B], outside = io[0x4A];
+        if ((enabled & 0x60) || (first & (first - 1)) || (io[0x50] & 0x10) || !(second & 0x10) || !(inside & 0x20) ||
+            !(inside & first) || !(inside & 0x10) || (outside & 0x20) || !ObjWindowHasSprites())
+            return false;
+        gMfObjWindow = true;
+        seen &= inside;
+    }
     for (int bg = 0; bg < 4; bg++) {
         if (!(first & (1 << bg)))
             continue;
         const int priority = io[0x08 + bg * 2] & 3;
         for (int behind = 0; behind < 4; behind++) {
             const int other = io[0x08 + behind * 2] & 3;
-            if (behind != bg && (enabled & (1 << behind)) && (other > priority || (other == priority && behind > bg)) &&
+            if (behind != bg && (seen & (1 << behind)) && (other > priority || (other == priority && behind > bg)) &&
                 !(second & (1 << behind)))
                 return false;
         }
@@ -569,6 +674,7 @@ bool Port_HostDrawPicture(const PortFrameLines* lines)
     sGpuPicture = false;
     gMfInPlay = gMainGameMode == 1; // GAME_MODE_IN_GAME
     gMfLineBackdrop = NULL;
+    gMfObjWindow = false;
     for (int bg = 0; bg < 4; bg++) {
         gMfLineH[bg] = gMfLineV[bg] = NULL;
         if (!ok || !(lines->io[0][1] & (1 << bg)))

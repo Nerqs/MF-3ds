@@ -49,6 +49,9 @@ extern const uint16_t* gMfLineBackdrop;
 // the whole screen.
 extern const uint16_t* gMfLineWin1;
 
+// Whether the OBJ window (sprites whose shape is a window) says what is seen where.
+extern bool gMfObjWindow;
+
 // Whether the picture is of the game being played (not a cutscene or a menu).
 extern bool gMfInPlay;
 

@@ -873,6 +873,7 @@ static inline C2D_DrawParams BuildDrawParams(const DrawItem* item, float screenB
 static inline bool ItemPassesWindow(bool windowActive, WindowVis winVis, bool insidePass) {
     if (!windowActive) return true;
     if (winVis == WIN_VIS_ALWAYS) return true;
+    if (winVis == WIN_VIS_OBJ_SHAPE) return false;
     return insidePass ? (winVis == WIN_VIS_INSIDE_ONLY) : (winVis == WIN_VIS_OUTSIDE_ONLY);
 }
 
@@ -1526,10 +1527,32 @@ void Port_GpuRenderer_DrawFrame(void) {
             BatchFlush();
             C3D_AlphaTest(true, GPU_GREATER, 0);
         }
+        /* Metroid Fusion: the OBJ window's shape goes to the stencil. Without a
+         * batch (never seen) the window would be missing, no worse than before. */
+        const bool objWindow = gMfObjWindow && batched;
+        if (objWindow) {
+            C3D_DepthTest(false, GPU_ALWAYS, (GPU_WRITEMASK)0);
+            C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_REPLACE);
+            C3D_StencilTest(true, GPU_ALWAYS, 1, 0xFF, 0xFF);
+            for (int oi = 0; oi < sDrawOrderCount; ++oi) {
+                const DrawItem* item = &sDrawItems[sDrawOrder[oi]];
+                if (item->winVis != WIN_VIS_OBJ_SHAPE) continue;
+                const C2D_DrawParams params = BuildDrawParams(item, worldBaseX, worldBaseY, 0.0f, scaleX, scaleY, false);
+                BatchQuad(item->img.tex, item->img.subtex, &params, item->depthTier);
+            }
+            BatchFlush();
+            C3D_StencilOp(GPU_STENCIL_KEEP, GPU_STENCIL_KEEP, GPU_STENCIL_KEEP);
+            C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_ALL);
+        }
         for (int sp = 0; sp < scissorPasses; ++sp) {
             bool insidePass = (sp == 0);
-            /* Whether this side of a window by lines has colour effects. */
-            const bool effects = !gMfLineWin1 || ((insidePass ? gIoMem[0x49] : gIoMem[0x4A]) & 0x20) != 0;
+            /* Whether this side of a window by lines or sprites has colour effects. */
+            const bool effects = (!gMfLineWin1 && !gMfObjWindow) ||
+                                 ((!insidePass ? gIoMem[0x4A] : gMfObjWindow ? gIoMem[0x4B] : gIoMem[0x49]) & 0x20) != 0;
+            if (objWindow) {
+                FLUSH_ITEMS();
+                C3D_StencilTest(true, insidePass ? GPU_EQUAL : GPU_NOTEQUAL, 1, 0xFF, 0);
+            }
             if (gMfLineWin1) {
                 FLUSH_ITEMS();
                 C3D_DepthTest(true, insidePass ? GPU_EQUAL : GPU_NOTEQUAL, GPU_WRITE_COLOR);
@@ -1649,7 +1672,7 @@ void Port_GpuRenderer_DrawFrame(void) {
         }
         if (batched) BatchEnd();
         if (gMfLineWin1) C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_ALL);
-        if (stencilRef >= 0) C3D_StencilTest(false, GPU_ALWAYS, 0, 0xFF, 0);
+        if (stencilRef >= 0 || objWindow) C3D_StencilTest(false, GPU_ALWAYS, 0, 0xFF, 0);
         if (sForceWinScissor) {
             C2D_Flush();
             C3D_SetScissor(GPU_SCISSOR_DISABLE, 0, 0, 0, 0);
@@ -1663,7 +1686,7 @@ void Port_GpuRenderer_DrawFrame(void) {
         } else {
             replayEnd = sBatchUsed;
             /* A replay would skip the scissor changes between the window's passes. */
-            replayOk = batched && !batchOverflowed && !sForceWinScissor && !gMfLineWin1;
+            replayOk = batched && !batchOverflowed && !sForceWinScissor && !gMfLineWin1 && !gMfObjWindow;
             replayPixels = eyePixels;
         }
         if (sBatchUsed < replayEnd) sBatchUsed = replayEnd;

@@ -111,8 +111,10 @@ typedef struct TileCacheKey {
  * WIN_VIS_NEVER means the whole layer is disabled while the window is
  * active (neither WININ's inside bit nor WINOUT's outside bit set for it) --
  * items are never pushed for such a layer at all (see ComputeLayerWinVis),
- * so it never appears on a DrawItem. */
-typedef enum { WIN_VIS_ALWAYS, WIN_VIS_INSIDE_ONLY, WIN_VIS_OUTSIDE_ONLY, WIN_VIS_NEVER } WindowVis;
+ * so it never appears on a DrawItem.
+ * WIN_VIS_OBJ_SHAPE items aren't seen: they are the shape of the OBJ window
+ * (Metroid Fusion, gMfObjWindow). */
+typedef enum { WIN_VIS_ALWAYS, WIN_VIS_INSIDE_ONLY, WIN_VIS_OUTSIDE_ONLY, WIN_VIS_NEVER, WIN_VIS_OBJ_SHAPE } WindowVis;
 
 typedef struct DrawItem {
     PortGpuImage img;

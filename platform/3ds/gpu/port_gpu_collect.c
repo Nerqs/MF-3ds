@@ -2770,7 +2770,7 @@ static void CollectSprite(int oamIndex, bool obj1D) {
      * the extra area on the right. */
     if (attr0 == 0x00FFu && attr1 == 0x00FFu && attr2 == 0u) return;
     uint8_t objMode = (uint8_t)((attr0 >> 10) & 3u);
-    if (objMode == 2) return; /* OBJ window: not a drawable sprite */
+    if (objMode == 2 && !gMfObjWindow) return; /* OBJ window: not a drawable sprite */
 
     uint8_t shape = (uint8_t)((attr0 >> 14) & 3u);
     uint8_t size = (uint8_t)((attr1 >> 14) & 3u);
@@ -2836,7 +2836,7 @@ static void CollectSprite(int oamIndex, bool obj1D) {
     /* See CollectBgLayer's comment: rectWinVis tags items for the WIN0/WIN1
      * draw-time scissor mechanism; objWinVis is resolved per-subtile right
      * here via ObjWinItemVisible/sObjWinCovered instead. */
-    WindowVis rectWinVis = sWindowActive ? sLayerWinVis[4] : WIN_VIS_ALWAYS;
+    WindowVis rectWinVis = objMode == 2 ? WIN_VIS_OBJ_SHAPE : sWindowActive ? sLayerWinVis[4] : WIN_VIS_ALWAYS;
     if (rectWinVis == WIN_VIS_NEVER) return;
     WindowVis objWinVis = sObjWindowActive ? sLayerWinVis[4] : WIN_VIS_ALWAYS;
     if (objWinVis == WIN_VIS_NEVER) return;
@@ -4084,6 +4084,13 @@ void Port_GpuRenderer_CollectFrame(void) {
         sWindowActive = true;
         for (int l = 0; l < 5; ++l) sLayerWinVis[l] = ComputeLayerWinVis(in, out, l);
         sBldEffect = (uint8_t)((sIoBldcnt >> 6) & 3u);
+    }
+
+    /* Likewise the OBJ window: the draw loop puts its shape in the stencil. */
+    if (gMfObjWindow) {
+        const uint8_t in = gIoMem[0x4B], out = gIoMem[0x4A];
+        sWindowActive = true;
+        for (int l = 0; l < 5; ++l) sLayerWinVis[l] = ComputeLayerWinVis(in, out, l);
     }
 
     /* Samus's close-up (issue #35): the game's WIN1 covers the whole GBA frame, so it is not a
