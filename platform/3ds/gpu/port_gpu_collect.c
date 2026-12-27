@@ -8,6 +8,7 @@
  * Split out of platform/3ds/source/port_gpu_renderer.c, the 3DS backend; the
  * history of everything below is in that file's log.
  */
+#pragma GCC optimize("O3")
 #include "port_gpu_renderer.h"
 #include "port_gpu_internal.h"
 #include "port_gpu_vram.h"
@@ -356,13 +357,16 @@ static uint16_t sCacheUsedMask[ATLAS_MAX_SLOTS];
 static uint16_t sBgPalEff[256];
 static uint16_t sBgPalPrev[256];
 static uint32_t sBgPalColorStamp[256];
+static uint16_t sBgPalChangedNow[16]; /* per bank: the colours that changed this frame */
 
 static void BgPaletteStampsBeginFrame(void) {
     const uint16_t* pal = sBgPalEff;
+    memset(sBgPalChangedNow, 0, sizeof(sBgPalChangedNow));
     for (int i = 0; i < 256; ++i) {
         if (pal[i] != sBgPalPrev[i] || sBgPalColorStamp[i] == 0) {
             sBgPalPrev[i] = pal[i];
             sBgPalColorStamp[i] = sFrameStamp;
+            sBgPalChangedNow[i >> 4] |= (uint16_t)(1u << (i & 15));
         }
     }
 }
@@ -370,6 +374,7 @@ static void BgPaletteStampsBeginFrame(void) {
 /* Whether any colour in `used` (bits of bank `bank`; bit 0, transparent, is
  * ignored) changed after frame `since`. */
 static inline bool BgColorsChangedSince(int bank, uint16_t used, uint32_t since) {
+    if (since < sFrameStamp && (used & sBgPalChangedNow[bank] & 0xFFFEu)) return true;
     const uint32_t* stamps = &sBgPalColorStamp[bank * 16];
     for (uint32_t m = used & 0xFFFEu; m != 0; m &= m - 1) {
         if (stamps[__builtin_ctz(m)] > since) return true;
@@ -447,7 +452,7 @@ static inline void MarkAtlasRowDirty(int row) {
  * the next frame's -- or another sprite's -- graphics for a frame: the 3D
  * "flashes". AtlasApplyStaged copies them in once the GPU is done. One entry
  * per slot (a slot decoded twice keeps the last), so it never overflows. */
-AtlasTexel sStageTexels[ATLAS_MAX_SLOTS][64];
+AtlasTexel sStageTexels[ATLAS_MAX_SLOTS][64] __attribute__((aligned(32)));
 int16_t sStageSlot[ATLAS_MAX_SLOTS];
 int16_t sStageIndex[ATLAS_MAX_SLOTS]; /* per slot: its entry, or -1 */
 int sStageCount;
@@ -1178,8 +1183,8 @@ static inline bool ObjWinItemVisible(WindowVis layerVis, float screenX, float sc
 }
 
 /* Decodes one 8x8 tile (4bpp or 8bpp, GBA-packed) from `src` into this
- * slot's staging entry (see sStageTexels: plain row order, 8 texels a row;
- * AtlasApplyStaged swizzles it into sAtlasTexture.data, see kSwizzleLUT),
+ * slot's staging entry (see sStageTexels: already in the PICA200's order, see
+ * kSwizzleLUT; AtlasApplyStaged copies it into sAtlasTexture.data),
  * applying `pal`/`palBank`, flips, and (when this tile's layer is a
  * BLDCNT first-target and the active effect is brighten/darken) the
  * brightness adjustment. Records the frame it was decoded in, so a future
@@ -1197,49 +1202,55 @@ static inline bool ObjWinItemVisible(WindowVis layerVis, float screenX, float sc
  * byte-offset math elsewhere in this file (row*8*rowBytes) already relying
  * on exactly this ordering. */
 static uint16_t DecodeTileTexels(int slot, const uint8_t* src, bool bpp8, const uint16_t* pal, int palBank,
-                             bool hflip, bool vflip, BrightAdjust brightAdjust) {
+                             bool hflip, bool vflip, BrightAdjust brightAdjust, uint16_t sameTile) {
     AtlasTexel* blockBase = StageSlot(slot);
 
     if (!bpp8) {
-        /* 4bpp: the 16 colours this tile can use, converted (and brightened /
-         * darkened) once, then one table read per texel -- the per-texel
-         * conversion made a palette animation's mass redecode the costliest
-         * part of its frame. */
-        AtlasTexel lut[16];
-        lut[0] = 0; /* index 0 is transparent */
-        for (int i = 1; i < 16; ++i) {
-            AtlasTexel c = Bgr555ToRgba5551(pal[palBank * 16 + i], false);
-            if (brightAdjust == BRIGHT_ADJUST_BRIGHTEN) c = ApplyBrighten(c, sBldEvy);
-            else if (brightAdjust == BRIGHT_ADJUST_DARKEN) c = ApplyDarken(c, sBldEvy);
-            lut[i] = c;
-        }
-        uint16_t used = 0;
-        for (int row = 0; row < 8; ++row) {
-            const uint8_t* rowSrc = src + (vflip ? (7 - row) : row) * 4;
-            const uint32_t bits = PortGpu_GbaTileRow4(rowSrc);
-            for (int col = 0; col < 8; ++col) used |= (uint16_t)(1u << ((bits >> (col * 4)) & 0x0Fu));
-            AtlasTexel* dst = &blockBase[row * 8];
-            if (!hflip) {
-                for (int col = 0; col < 8; ++col) dst[col] = lut[(bits >> (col * 4)) & 0x0Fu];
-            } else {
-                for (int col = 0; col < 8; ++col) dst[col] = lut[(bits >> ((7 - col) * 4)) & 0x0Fu];
+        /* The 16 colours this tile can use, converted once a frame for each
+         * palette bank (a palette animation redecodes hundreds of tiles of one
+         * bank), then one table read per texel, two texels to a write. */
+        static uint32_t luts[2][16][16], lutStamp[2][16];
+        const int kind = pal == sBgPalEff ? 0 : 1;
+        uint32_t adjusted[16];
+        const uint32_t* lut = luts[kind][palBank];
+        if (brightAdjust != BRIGHT_ADJUST_NONE || lutStamp[kind][palBank] != sFrameStamp) {
+            uint32_t* make = brightAdjust != BRIGHT_ADJUST_NONE ? adjusted : luts[kind][palBank];
+            make[0] = 0; /* index 0 is transparent */
+            for (int i = 1; i < 16; ++i) {
+                AtlasTexel c = Bgr555ToRgba5551(pal[palBank * 16 + i], false);
+                if (brightAdjust == BRIGHT_ADJUST_BRIGHTEN) c = ApplyBrighten(c, sBldEvy);
+                else if (brightAdjust == BRIGHT_ADJUST_DARKEN) c = ApplyDarken(c, sBldEvy);
+                make[i] = c;
             }
+            if (brightAdjust == BRIGHT_ADJUST_NONE) lutStamp[kind][palBank] = sFrameStamp;
+            lut = make;
         }
-        return used;
+        /* First texel of each row in the PICA200's order (kSwizzleLUT). */
+        static const uint8_t kRowStart[8] = { 0, 2, 8, 10, 32, 34, 40, 42 };
+        uint32_t used = sameTile;
+        for (int row = 0; row < 8; ++row) {
+            uint32_t bits;
+            memcpy(&bits, __builtin_assume_aligned(src + (vflip ? 7 - row : row) * 4, 4), sizeof(bits));
+            if (!sameTile) {
+                for (int col = 0; col < 32; col += 4) used |= 1u << ((bits >> col) & 0x0Fu);
+            }
+            if (hflip) {
+                bits = __builtin_bswap32(bits);
+                bits = ((bits >> 4) & 0x0F0F0F0Fu) | ((bits & 0x0F0F0F0Fu) << 4);
+            }
+            uint32_t* dst = (uint32_t*)__builtin_assume_aligned(blockBase + kRowStart[row], 4);
+            dst[0] = lut[bits & 0x0Fu] | lut[(bits >> 4) & 0x0Fu] << 16;
+            dst[2] = lut[(bits >> 8) & 0x0Fu] | lut[(bits >> 12) & 0x0Fu] << 16;
+            dst[8] = lut[(bits >> 16) & 0x0Fu] | lut[(bits >> 20) & 0x0Fu] << 16;
+            dst[10] = lut[(bits >> 24) & 0x0Fu] | lut[bits >> 28] << 16;
+        }
+        return (uint16_t)used;
     }
 
     for (int row = 0; row < 8; ++row) {
         int srcRow = vflip ? (7 - row) : row;
         AtlasTexel pixels[8];
-        if (!bpp8) {
-            const uint8_t* rowSrc = src + srcRow * 4;
-            for (int col = 0; col < 8; ++col) {
-                int srcCol = hflip ? (7 - col) : col;
-                uint8_t byte = PortGpu_GbaByte(rowSrc, (uint32_t)(srcCol / 2));
-                uint8_t idx = (srcCol & 1) ? (byte >> 4) & 0x0Fu : byte & 0x0Fu;
-                pixels[col] = Bgr555ToRgba5551(pal[palBank * 16 + idx], idx == 0);
-            }
-        } else {
+        {
             const uint8_t* rowSrc = src + srcRow * 8;
             for (int col = 0; col < 8; ++col) {
                 int srcCol = hflip ? (7 - col) : col;
@@ -1252,14 +1263,16 @@ static uint16_t DecodeTileTexels(int slot, const uint8_t* src, bool bpp8, const 
         } else if (brightAdjust == BRIGHT_ADJUST_DARKEN) {
             for (int col = 0; col < 8; ++col) pixels[col] = ApplyDarken(pixels[col], sBldEvy);
         }
-        for (int col = 0; col < 8; ++col) blockBase[row * 8 + col] = pixels[col];
+        for (int col = 0; col < 8; ++col) blockBase[kSwizzleLUT[row * 8 + col]] = pixels[col];
     }
     return 0xFFFFu; /* 8bpp: colour use not tracked */
 }
 
+/* `sameTile`: the slot's sCacheUsedMask if its tile only changed colours, else 0. */
 static void DecodeTileIntoSlot(int slot, const uint8_t* src, bool bpp8, const uint16_t* pal, int palBank,
-                               bool hflip, bool vflip, BrightAdjust brightAdjust, uint32_t palHash) {
-    sCacheUsedMask[slot] = DecodeTileTexels(slot, src, bpp8, pal, palBank, hflip, vflip, brightAdjust);
+                               bool hflip, bool vflip, BrightAdjust brightAdjust, uint32_t palHash,
+                               uint16_t sameTile) {
+    sCacheUsedMask[slot] = DecodeTileTexels(slot, src, bpp8, pal, palBank, hflip, vflip, brightAdjust, sameTile);
     sCacheDecodeStamp[slot] = sFrameStamp;
     ++sPerfCount[PERF_COUNT_TILE_DECODES];
     sCachePalHash[slot] = palHash;
@@ -1307,7 +1320,8 @@ static int GetOrDecodeTileSlot(uint32_t byteOffset, bool bpp8, const uint16_t* p
             sCacheEvy[i] == curEvy) {
             return i;
         }
-        DecodeTileIntoSlot(i, src, bpp8, pal, palBank, hflip, vflip, brightAdjust, palHash);
+        DecodeTileIntoSlot(i, src, bpp8, pal, palBank, hflip, vflip, brightAdjust, palHash,
+                           sCacheDecodeStamp[i] >= TileChangeStamp(byteOffset, bpp8) ? sCacheUsedMask[i] : 0);
         return i;
     }
     if (sCacheCount >= ATLAS_MAX_SLOTS - 1) { /* the last slot is LM_TRANSPARENT_SLOT */
@@ -1324,7 +1338,7 @@ static int GetOrDecodeTileSlot(uint32_t byteOffset, bool bpp8, const uint16_t* p
     sCacheKeys[slot] = key;
     sHashChainNext[slot] = sHashBucketHead[h];
     sHashBucketHead[h] = slot;
-    DecodeTileIntoSlot(slot, src, bpp8, pal, palBank, hflip, vflip, brightAdjust, palHash);
+    DecodeTileIntoSlot(slot, src, bpp8, pal, palBank, hflip, vflip, brightAdjust, palHash, 0);
     return slot;
 }
 
@@ -1694,9 +1708,11 @@ static inline void LayerMapCheckCell(int bg, LayerMapPass* pass, int cellCol, in
                  * exact and its hash is simply brought up to date. */
                 const bool palStale = bpp8 ? sCachePalHash[slot] != palHash
                                            : BgColorsChangedSince(bank, sCacheUsedMask[slot], sCacheDecodeStamp[slot]);
-                if (sCacheDecodeStamp[slot] < TileChangeStamp(byteOffset, bpp8) || palStale)
+                const bool tileStale = sCacheDecodeStamp[slot] < TileChangeStamp(byteOffset, bpp8);
+                if (tileStale || palStale)
                     DecodeTileIntoSlot(slot, TileBytes(byteOffset), bpp8, sBgPalEff, bank, (entry & 0x0400u) != 0,
-                                       (entry & 0x0800u) != 0, BRIGHT_ADJUST_NONE, palHash);
+                                       (entry & 0x0800u) != 0, BRIGHT_ADJUST_NONE, palHash,
+                                       tileStale ? 0 : sCacheUsedMask[slot]);
                 else
                     sCachePalHash[slot] = palHash;
                 *fresh |= 1u << (slot & 31);

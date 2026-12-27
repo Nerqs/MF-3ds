@@ -569,16 +569,7 @@ static void ConfigureFxTextureEnv(int fx) {
  * docs/3ds-port-gpu-renderer-status-2026-08-20.md section 14) isn't
  * needed at all. Standard table, widely reproduced across 3DS homebuild
  * texture tooling for exactly this format. */
-static const uint8_t kSwizzleLUT[64] = {
-    0,  1,  4,  5, 16, 17, 20, 21,
-    2,  3,  6,  7, 18, 19, 22, 23,
-    8,  9, 12, 13, 24, 25, 28, 29,
-    10, 11, 14, 15, 26, 27, 30, 31,
-    32, 33, 36, 37, 48, 49, 52, 53,
-    34, 35, 38, 39, 50, 51, 54, 55,
-    40, 41, 44, 45, 56, 57, 60, 61,
-    42, 43, 46, 47, 58, 59, 62, 63,
-};
+/* kSwizzleLUT: port_gpu_internal.h */
 
 /* CPU-decode the 256x256 8bpp affine tilemap (32x32 tiles, 1 index byte per
  * tile) into sAffineBg2Tex, swizzled, same colour path as the atlas. */
@@ -1052,11 +1043,8 @@ static bool sAtlasRebindPending;
 static void AtlasApplyStaged(void) {
     for (int i = 0; i < sStageCount; ++i) {
         const int slot = sStageSlot[i];
-        /* Staged in plain row order (the common decode, docs/gpu-renderer-common.md);
-         * the PICA200 reads an 8x8 block in its own order. */
         AtlasTexel* dst = (AtlasTexel*)sAtlasTexture.data + (size_t)slot * 64;
-        const AtlasTexel* src = sStageTexels[i];
-        for (int t = 0; t < 64; ++t) dst[kSwizzleLUT[t]] = src[t];
+        memcpy(dst, sStageTexels[i], sizeof(sStageTexels[i]));
         sStageIndex[slot] = -1;
     }
     sStageCount = 0;

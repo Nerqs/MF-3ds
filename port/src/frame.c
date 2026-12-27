@@ -173,25 +173,20 @@ static void ReplayLine(int line)
 // then draws from those: on the GPU, or with the software PPU.
 static const uint32_t* DrawPicture(int* width)
 {
-    static uint8_t compared[PORT_LINE_IO_BYTES];
+    // The registers that have to stay as they are: all but DISPSTAT/VCOUNT, and
+    // the BG scrolls and WIN1H (compared by the host).
+    static const struct {
+        uint8_t from, to;
+    } same[] = { { 0x00, 0x04 }, { 0x08, 0x10 }, { 0x20, 0x42 }, { 0x44, PORT_LINE_IO_BYTES } };
 
-    if (!compared[0]) {
-        // All but DISPSTAT/VCOUNT, and the BG scrolls and WIN1H (compared by
-        // the host).
-        memset(compared, 1, sizeof(compared));
-        memset(compared + 0x04, 0, 4);
-        memset(compared + 0x10, 0, 16);
-        memset(compared + 0x42, 0, 2);
-    }
     sLines.otherChanges = false;
     for (int line = 0; line < GBA_SCREEN_HEIGHT; line++) {
         PreLine(line);
         memcpy(sLines.io[line], gPortIo, PORT_LINE_IO_BYTES);
         memcpy(&sLines.backdrop[line], gPortPalram, sizeof(sLines.backdrop[line]));
-        if (line > 0 && memcmp(sLines.io[line], sLines.io[line - 1], PORT_LINE_IO_BYTES) != 0) {
-            for (int i = 0; i < PORT_LINE_IO_BYTES; i++)
-                sLines.otherChanges |= compared[i] && sLines.io[line][i] != sLines.io[line - 1][i];
-        }
+        for (unsigned i = 0; line > 0 && !sLines.otherChanges && i < sizeof(same) / sizeof(same[0]); i++)
+            sLines.otherChanges = memcmp(sLines.io[line] + same[i].from, sLines.io[line - 1] + same[i].from,
+                                         same[i].to - same[i].from) != 0;
     }
     *width = GBA_SCREEN_WIDTH;
     if (Port_HostDrawPicture(&sLines)) {

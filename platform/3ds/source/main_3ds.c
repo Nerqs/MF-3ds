@@ -15,6 +15,7 @@
 #include <sys/stat.h>
 
 #include "port.h"
+#include "../gpu/port_gpu_platform.h"
 #include "../../../port/ppu/include/cpu/mode1.h"
 #include "../gpu/port_gpu_renderer.h"
 
@@ -354,12 +355,16 @@ static struct {
 static u64 sPartStart;
 
 // The slowest frames since the last log lines, to tell what made them slow.
+extern u64 gMfPhaseTicks[PERF_PHASE_COUNT];
+extern unsigned gMfPhaseCount[PERF_COUNT_COUNT];
 enum { SLOW_FRAMES = 4 };
 static struct {
     u64 work, part[PORT_PERF_COUNT];
     unsigned long long frame;
     u8 area, room;
     char picture; // G GPU, C CPU, - none
+    u64 submit, phase[PERF_PHASE_COUNT];
+    unsigned count[PERF_COUNT_COUNT];
 } sSlow[SLOW_FRAMES];
 static u64 sFramePart[PORT_PERF_COUNT];
 
@@ -533,22 +538,38 @@ bool Port_HostDrawPicture(const PortFrameLines* lines)
     return true;
 }
 
-static void PerfFrame(u64 work, bool picture)
+static void PerfFrame(u64 work, u64 submit, bool picture)
 {
     int least = 0;
+    const u64 total = work + submit;
 
     for (int i = 1; i < SLOW_FRAMES; i++) {
-        if (sSlow[i].work < sSlow[least].work)
+        if (sSlow[i].work + sSlow[i].submit < sSlow[least].work + sSlow[least].submit)
             least = i;
     }
-    if (work > sSlow[least].work) {
+    if (total > sSlow[least].work + sSlow[least].submit) {
         sSlow[least].work = work;
+        sSlow[least].submit = submit;
+        memcpy(sSlow[least].phase, gMfPhaseTicks, sizeof(gMfPhaseTicks));
+        memcpy(sSlow[least].count, gMfPhaseCount, sizeof(gMfPhaseCount));
         memcpy(sSlow[least].part, sFramePart, sizeof(sFramePart));
         sSlow[least].frame = (unsigned long long)Port_FrameCount();
         sSlow[least].area = gCurrentArea;
         sSlow[least].room = gCurrentRoom;
         sSlow[least].picture = !picture ? '-' : sGpuPicture ? 'G' : 'C';
     }
+#ifdef PORT_DEV_FRAMES
+    if (picture) {
+        const double m = 1000.0 / SYSCLOCK_ARM11;
+        Port_Log("F %llu %d:%d work %.1f submit %.1f picture %.1f | diff %.2f obj %.2f bg %.2f rest %.2f | maps %.2f items %.2f | lookups %u decodes %u cells %u",
+                 (unsigned long long)Port_FrameCount(), gCurrentArea, gCurrentRoom, work * m, submit * m, sFramePart[PORT_PERF_PICTURE] * m,
+                 gMfPhaseTicks[PERF_PHASE_VRAM_DIFF] * m, gMfPhaseTicks[PERF_PHASE_SPRITES] * m, gMfPhaseTicks[PERF_PHASE_BG] * m,
+                 gMfPhaseTicks[PERF_PHASE_COLLECT_REST] * m, gMfPhaseTicks[PERF_PHASE_DRAW_MAPS] * m, gMfPhaseTicks[PERF_PHASE_DRAW_ITEMS] * m,
+                 gMfPhaseCount[PERF_COUNT_TILE_LOOKUPS], gMfPhaseCount[PERF_COUNT_TILE_DECODES], gMfPhaseCount[PERF_COUNT_TILE_POSITIONS]);
+    }
+#endif
+    memset(gMfPhaseTicks, 0, sizeof(gMfPhaseTicks));
+    memset(gMfPhaseCount, 0, sizeof(gMfPhaseCount));
     memset(sFramePart, 0, sizeof(sFramePart));
     sPerf.frames++;
     sPerf.pictures += picture;
@@ -574,10 +595,13 @@ static void PerfFrame(u64 work, bool picture)
              (unsigned long)sCpuPictures,
              (double)sPerf.part[PORT_PERF_SOUND] * ms / sPerf.frames);
     for (int i = 0; i < SLOW_FRAMES; i++) {
-        Port_Log("      slow frame %llu, room %d:%d: %.1f ms (game %.1f, picture %.1f %c, sound %.1f)", sSlow[i].frame,
-                 sSlow[i].area, sSlow[i].room, (double)sSlow[i].work * ms, (double)sSlow[i].part[PORT_PERF_GAME] * ms,
+        Port_Log("      slow frame %llu, room %d:%d: %.1f ms (game %.1f, picture %.1f %c, sound %.1f, submit %.1f; bg %.1f, obj %.1f, maps %.1f, %u tiles, %u cells)", sSlow[i].frame,
+                 sSlow[i].area, sSlow[i].room, (double)(sSlow[i].work + sSlow[i].submit) * ms, (double)sSlow[i].part[PORT_PERF_GAME] * ms,
                  (double)sSlow[i].part[PORT_PERF_PICTURE] * ms, sSlow[i].picture,
-                 (double)sSlow[i].part[PORT_PERF_SOUND] * ms);
+                 (double)sSlow[i].part[PORT_PERF_SOUND] * ms, (double)sSlow[i].submit * ms,
+                 (double)sSlow[i].phase[PERF_PHASE_BG] * ms, (double)sSlow[i].phase[PERF_PHASE_SPRITES] * ms,
+                 (double)sSlow[i].phase[PERF_PHASE_DRAW_MAPS] * ms, sSlow[i].count[PERF_COUNT_TILE_DECODES],
+                 sSlow[i].count[PERF_COUNT_TILE_POSITIONS]);
     }
     memset(sSlow, 0, sizeof(sSlow));
     memset(&sPerf, 0, sizeof(sPerf));
@@ -652,6 +676,9 @@ static void ComparePictures(void)
     fclose(f);
 }
 
+#endif
+
+#if defined(PORT_DEV_COMPARE) || defined(PORT_DEV_FRAMES)
 // Environment variables from the SD card, one NAME=value per line.
 static void ReadDevEnvironment(void)
 {
@@ -734,6 +761,7 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
     }
 
     const u64 worked = svcGetSystemTick() - sFrameStart;
+    u64 submit = 0;
     if (picture) {
         BeginFrame();
         const u64 t1 = svcGetSystemTick();
@@ -761,7 +789,8 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         sFrameBegun = false;
         C3D_FrameEnd(0);
         sPerf.gpuDraw += C3D_GetDrawingTime(); // of the previous picture
-        sPerf.submit += svcGetSystemTick() - t1;
+        submit = svcGetSystemTick() - t1;
+        sPerf.submit += submit;
         sHaveTop = true;
 #ifdef PORT_DEV_COMPARE
         if (sGpuPicture && Port_FrameCount() % PORT_DEV_COMPARE == 0)
@@ -772,7 +801,7 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
             virtuappu_mode1_set_output_buffer((uint32_t*)sTopPixels[sTopIndex], TEX_W);
         }
     }
-    PerfFrame(worked, picture);
+    PerfFrame(worked, submit, picture);
     return true;
 }
 
@@ -968,7 +997,7 @@ bool Port_HostInit(const PortHostConfig* cfg)
 #ifdef PORT_DEV_SKIP_ROM_CHECK
     setenv("MF_DEV_SKIP_ROM_CHECK", "1", 1); // emulator tests without game data
 #endif
-#ifdef PORT_DEV_COMPARE
+#if defined(PORT_DEV_COMPARE) || defined(PORT_DEV_FRAMES)
     ReadDevEnvironment();
     sScaled = false;
 #endif

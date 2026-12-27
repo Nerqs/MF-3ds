@@ -131,8 +131,11 @@ extern void Port_Log(const char* fmt, ...);
 C3D_RenderTarget* PlatformGpu3DS_GetTopLeftTarget(void) { return Platform3DS_TopTarget(); }
 C3D_RenderTarget* PlatformGpu3DS_GetTopRightTarget(void) { return NULL; }
 float PlatformGpu3DS_Get3DSlider(void) { return 0.0f; }
-void PlatformGpu3DS_PerfPhaseAdd(PerfPhase phase, unsigned long long ticks) {}
-void PlatformGpu3DS_PerfCountAdd(PerfCounter counter, unsigned count) {}
+// Of the frame being made; main_3ds.c logs the slowest ones.
+u64 gMfPhaseTicks[PERF_PHASE_COUNT];
+unsigned gMfPhaseCount[PERF_COUNT_COUNT];
+void PlatformGpu3DS_PerfPhaseAdd(PerfPhase phase, unsigned long long ticks) { gMfPhaseTicks[phase] += ticks; }
+void PlatformGpu3DS_PerfCountAdd(PerfCounter counter, unsigned count) { gMfPhaseCount[counter] += count; }
 void PlatformGpu3DS_ResetSolidTexEnv(void)
 {
     C3D_TexEnv* env = C3D_GetTexEnv(0);

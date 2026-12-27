@@ -362,6 +362,17 @@ extern int sHazeTileCount; /* port_gpu_collect.c */
 extern uint32_t sCachePalHash[ATLAS_MAX_SLOTS]; /* port_gpu_collect.c */
 extern uint8_t sCacheEvy[ATLAS_MAX_SLOTS]; /* port_gpu_collect.c */
 extern AtlasTexel sStageTexels[ATLAS_MAX_SLOTS][64]; /* port_gpu_collect.c */
+/* Where the PICA200 keeps each texel (row by row) of an 8x8 block. */
+static const uint8_t kSwizzleLUT[64] = {
+    0,  1,  4,  5, 16, 17, 20, 21,
+    2,  3,  6,  7, 18, 19, 22, 23,
+    8,  9, 12, 13, 24, 25, 28, 29,
+    10, 11, 14, 15, 26, 27, 30, 31,
+    32, 33, 36, 37, 48, 49, 52, 53,
+    34, 35, 38, 39, 50, 51, 54, 55,
+    40, 41, 44, 45, 56, 57, 60, 61,
+    42, 43, 46, 47, 58, 59, 62, 63,
+};
 extern int16_t sStageSlot[ATLAS_MAX_SLOTS]; /* port_gpu_collect.c */
 extern int16_t sStageIndex[ATLAS_MAX_SLOTS]; /* port_gpu_collect.c */
 extern int sStageCount; /* port_gpu_collect.c */
