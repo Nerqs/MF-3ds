@@ -400,6 +400,7 @@ static void DrawTabs(const View* v)
 
 #define MAP_CX (W / 2)
 #define MAP_CY 101
+#define MAP_SAMUS_DOWN 18 // Samus' cell is this far below it: 60% of the panel above, 40% below
 #define MAP_TILE_BLANK 0xA0
 
 static const char* AreaTitle(int area)
@@ -459,27 +460,31 @@ static void Bounds(const View* v, int* x0, int* y0, int* x1, int* y1)
     }
 }
 
-// The camera: the whole map if it fits, else around Samus without going far
-// past the edges.
-static int Follow(int first, int last, int target, int room)
+// The camera on another sector's map: all of it if it fits, else its middle.
+static int Middle(int first, int last)
 {
-    const int lo = first * 8, hi = (last + 1) * 8;
-    return hi - lo <= room ? (lo + hi) / 2 : ClampI(target * 8 + 4, lo + room / 2, hi - room / 2);
+    return (first + last + 1) * 8 / 2;
 }
 
+// On Samus' own map she is always at the same place, also at the edges of the
+// map: what lies over the panel's corners never covers her.
 static void UpdateCamera(View* v)
 {
     int x0, y0, x1, y1;
 
+    if (!sManual && v->ownArea) {
+        v->camX = v->s.mapX * 8 + 4;
+        v->camY = v->s.mapY * 8 + 4 - MAP_SAMUS_DOWN / v->zoom;
+        return;
+    }
     Bounds(v, &x0, &y0, &x1, &y1);
     if (sManual) {
         v->camX = ClampI(v->camX, x0 * 8, (x1 + 1) * 8);
-        v->camY = ClampI(v->camY, y0 * 8, (y1 + 1) * 8);
+        v->camY = ClampI(v->camY, y0 * 8 - MAP_SAMUS_DOWN, (y1 + 1) * 8);
         return;
     }
-    const int x = v->ownArea ? v->s.mapX : (x0 + x1) / 2, y = v->ownArea ? v->s.mapY : (y0 + y1) / 2;
-    v->camX = Follow(x0, x1, x, 296 / v->zoom);
-    v->camY = Follow(y0, y1, y, 176 / v->zoom);
+    v->camX = Middle(x0, x1);
+    v->camY = Middle(y0, y1);
 }
 
 static void ArmButton(const View* v, int y, bool on, bool pressed, int icon, int count)
