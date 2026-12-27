@@ -21,6 +21,7 @@
 #include "constants/samus.h"
 
 #include "structs/connection.h"
+#include "structs/demo.h"
 #include "structs/in_game_timer.h"
 #include "structs/minimap.h"
 #include "structs/power_bomb.h"
@@ -68,6 +69,14 @@ static boolu32 IsAirPose(u8 pose)
     return pose == SPOSE_MID_AIR || pose == SPOSE_TURNING_AROUND_MID_AIR || pose == SPOSE_SPINNING ||
            pose == SPOSE_STARTING_SPIN_JUMP || pose == SPOSE_SPACE_JUMPING || pose == SPOSE_SCREW_ATTACKING ||
            pose == SPOSE_MORPH_BALL_MID_AIR || pose == SPOSE_MID_AIR_REQUEST || pose == SPOSE_WALL_JUMPING;
+}
+
+// The poses where the arm button picks power bombs (SamusUpdateHighlightedWeaponsAndCharge).
+static boolu32 IsBallPose(u8 pose)
+{
+    return pose == SPOSE_MORPH_BALL || pose == SPOSE_ROLLING || pose == SPOSE_MORPH_BALL_MID_AIR ||
+           pose == SPOSE_GETTING_HURT_IN_MORPH_BALL || pose == SPOSE_FROZEN_IN_MORPH_BALL ||
+           pose == SPOSE_FROZEN_IN_MORPH_BALL_AND_FALLING || pose == SPOSE_GRABBED_BY_ZAZABI;
 }
 
 static u32 Items(u8 beams, u8 weapons, u8 suitMisc)
@@ -221,6 +230,10 @@ void Port_GameStatus(struct PortGameStatus* pStatus)
     pStatus->playing = inGame && gSubGameMode1 == SUB_GAME_MODE_PLAYING;
     pStatus->paused = gMainGameMode == GAME_MODE_MAP_SCREEN;
 
+    pStatus->demo = gDemoState != 0;
+    pStatus->title = pStatus->demo || gMainGameMode == GAME_MODE_TITLE || gMainGameMode == GAME_MODE_DEMO ||
+                     gMainGameMode == GAME_MODE_FILE_SELECT_OR_INTRO;
+
     if (inGame || pStatus->paused) {
         pStatus->area = gCurrentArea < AREA_NORMAL_COUNT ? gCurrentArea : -1;
         pStatus->mapX = gMinimapX;
@@ -236,12 +249,15 @@ void Port_GameStatus(struct PortGameStatus* pStatus)
         pStatus->hours = gInGameTimer.hours;
         pStatus->minutes = gInGameTimer.minutes;
         pStatus->seconds = gInGameTimer.seconds;
+        pStatus->ball = IsBallPose(gSamusData.pose);
+        pStatus->securityLevel = gEquipment.securityHatchLevel == 0xFF ? 0 : gEquipment.securityHatchLevel;
     }
 
     // The minimap keeps the explored / downloaded rooms of the current area;
     // the pause screen works on the same buffer.
     if (pStatus->area >= 0 && gPreviousArea == gCurrentArea) {
         pStatus->map = gMinimapData_Visited;
+        pStatus->mapAll = pStatus->playing ? gMinimapData : NULL;
         pStatus->mapTiles = sMinimapTilesGfx;
         pStatus->mapTileCount = sizeof(sMinimapTilesGfx) / TILE_SIZE;
         pStatus->mapPalettes = (const u16*)sPauseScreenBgPal_Base;

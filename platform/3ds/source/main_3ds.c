@@ -13,7 +13,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+#include <time.h>
 
+#include "bottom_screen.h"
 #include "port.h"
 #include "../gpu/port_gpu_platform.h"
 #include "../../../port/ppu/include/cpu/mode1.h"
@@ -25,6 +27,7 @@ u32 __stacksize__ = 256 * 1024;
 #define DATA_DIR "sdmc:/3ds/MetroidFusion3DS"
 #define SAVE_PATH DATA_DIR "/mf.sav"
 #define LOG_PATH DATA_DIR "/log.txt"
+#define SETTINGS_PATH DATA_DIR "/mf3ds.ini"
 
 // platform/3ds/ppu
 void virtuappu_mode1_set_output_buffer(uint32_t* pixels, int pitch);
@@ -142,8 +145,7 @@ _Noreturn void Port_Fatal(const char* fmt, ...)
 
 #define TEX_W 256
 #define TEX_H 256
-#define BOTTOM_W 256
-#define BOTTOM_H 192
+#define BOTTOM_TEX_W 512 // the bottom screen's own 320 pixels
 
 static bool sVideo;
 static C3D_RenderTarget* sTop;
@@ -152,10 +154,11 @@ static C3D_Tex sTopTex, sBottomTex;
 static u32* sTopPixels[2]; // one is drawn into while the GPU may read the other
 static int sTopIndex;
 static u32* sBottomPixels[2]; // one on the screen, one being drawn
+static C3D_Tex sPausedTex;    // the word on the top screen
+static int sPausedW;
 static int sBottomIndex;
 static bool sHaveTop;
 static bool sBottomDirty;
-static bool sScaled = true;
 static bool sGpuReady;
 static bool sGpuPicture; // this frame's picture: drawn by the GPU, not the PPU
 static bool sFrameBegun;
@@ -167,7 +170,7 @@ C3D_RenderTarget* Platform3DS_TopTarget(void)
 
 bool Platform3DS_Scaled(void)
 {
-    return sScaled;
+    return !gPortBottomSettings.smallPicture;
 }
 
 static bool VideoInit(void)
@@ -187,21 +190,21 @@ static bool VideoInit(void)
                                       GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO));
     sBottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
     if (!sTop || !sBottom || !C3D_TexInit(&sTopTex, TEX_W, TEX_H, GPU_RGBA8) ||
-        !C3D_TexInit(&sBottomTex, TEX_W, TEX_H, GPU_RGBA8))
+        !C3D_TexInit(&sBottomTex, BOTTOM_TEX_W, TEX_H, GPU_RGBA8))
         return false;
     C3D_TexSetWrap(&sTopTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     C3D_TexSetWrap(&sBottomTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
-    C3D_TexSetFilter(&sBottomTex, GPU_LINEAR, GPU_LINEAR);
+    C3D_TexSetFilter(&sBottomTex, GPU_NEAREST, GPU_NEAREST);
     sTopPixels[0] = linearMemAlign(bytes, 0x80);
     sTopPixels[1] = linearMemAlign(bytes, 0x80);
-    sBottomPixels[0] = linearMemAlign(bytes, 0x80);
-    sBottomPixels[1] = linearMemAlign(bytes, 0x80);
+    sBottomPixels[0] = linearMemAlign(bytes * 2, 0x80);
+    sBottomPixels[1] = linearMemAlign(bytes * 2, 0x80);
     if (!sTopPixels[0] || !sTopPixels[1] || !sBottomPixels[0] || !sBottomPixels[1])
         return false;
     memset(sTopPixels[0], 0, bytes);
     memset(sTopPixels[1], 0, bytes);
-    memset(sBottomPixels[0], 0, bytes);
-    memset(sBottomPixels[1], 0, bytes);
+    memset(sBottomPixels[0], 0, bytes * 2);
+    memset(sBottomPixels[1], 0, bytes * 2);
     sVideo = true;
 #ifndef PORT_NO_GPU_RENDERER
     sGpuReady = Port_GpuRenderer_Init();
@@ -246,30 +249,37 @@ static void SwizzleEnv(void)
 
 static void Upload(C3D_Tex* tex, u32* pixels, int height)
 {
-    GSPGPU_FlushDataCache(pixels, (u32)(TEX_W * height * 4));
-    C3D_SyncDisplayTransfer(pixels, GX_BUFFER_DIM(TEX_W, height), (u32*)tex->data, GX_BUFFER_DIM(TEX_W, TEX_H),
+    const int width = tex->width;
+
+    GSPGPU_FlushDataCache(pixels, (u32)(width * height * 4));
+    C3D_SyncDisplayTransfer(pixels, GX_BUFFER_DIM(width, height), (u32*)tex->data, GX_BUFFER_DIM(width, TEX_H),
                             GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(1) | GX_TRANSFER_RAW_COPY(0) |
                                 GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) |
                                 GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGBA8) |
                                 GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO));
 }
 
-static void DrawImage(C3D_RenderTarget* target, C3D_Tex* tex, int w, int h, float x, float y, float dw, float dh)
+static void DrawImage(C3D_Tex* tex, int w, int h, float x, float y, float dw, float dh)
 {
     // An eighth of a texel off the texel edges, so scaled columns are even.
     const float shift = 0.125f;
+    const float tw = tex->width, th = tex->height;
     const Tex3DS_SubTexture sub = {
-        (u16)w, (u16)h, shift / TEX_W, 1.0f - shift / TEX_H, (w + shift) / TEX_W, 1.0f - (h + shift) / TEX_H,
+        (u16)w, (u16)h, shift / tw, 1.0f - shift / th, (w + shift) / tw, 1.0f - (h + shift) / th,
     };
     const C2D_Image image = { tex, &sub };
 
-    C2D_TargetClear(target, C2D_Color32(0, 0, 0, 255));
-    C2D_SceneBegin(target);
     C2D_DrawImageAt(image, x, y, 0.5f, NULL, dw / w, dh / h);
     // citro2d batches the quad and sets its own texture stages when it emits
     // it: C2D_Prepare's state is replaced just before flushing.
     SwizzleEnv();
     C2D_Flush();
+}
+
+static void BeginScreen(C3D_RenderTarget* target)
+{
+    C2D_TargetClear(target, C2D_Color32(0, 0, 0, 255));
+    C2D_SceneBegin(target);
 }
 
 // ---- sound -------------------------------------------------------------------
@@ -288,9 +298,18 @@ static s16* sAudioData;
 static int sAudioNext;
 static u32 sUnderruns, sDropped;
 
+static void SetVolume(void)
+{
+    // Steps that sound even, not twice as loud from 1 to 2 and nothing from 9 to 10.
+    const float level = (float)gPortBottomSettings.volume / 10.0f;
+    float mix[12] = { level * level, level * level };
+
+    if (sAudio)
+        ndspChnSetMix(0, mix);
+}
+
 static void AudioInit(void)
 {
-    float mix[12] = { 1.0f, 1.0f };
     const Result rc = ndspInit();
 
     if (R_FAILED(rc)) {
@@ -313,8 +332,8 @@ static void AudioInit(void)
     ndspChnSetInterp(0, NDSP_INTERP_LINEAR);
     ndspChnSetRate(0, SYNCED_RATE);
     ndspChnSetFormat(0, NDSP_FORMAT_STEREO_PCM16);
-    ndspChnSetMix(0, mix);
     sAudio = true;
+    SetVolume();
 }
 
 static void AudioExit(void)
@@ -383,7 +402,6 @@ static bool sSkipNext;
 // the refresh and the scrolling stuttered. It costs one frame of delay.
 static bool sHold;
 #define HOLD_SLACK (REFRESH_TICKS * 0.6) // the rest is for the GPU
-static int sMode = PORT_SCREEN2_MAP;
 
 static Thread sBottomThread;
 
@@ -759,6 +777,50 @@ static void ReadDevEnvironment(void)
 // waits for the screen or the GPU does it, over as many frames as it needs.
 static LightEvent sBottomEvent;
 static volatile bool sBottomBusy, sBottomDone, sBottomQuit;
+static bool sBottomDraw, sSettingsSave; // what the thread has to do
+static bool sTouching;
+
+static const struct {
+    const char* name;
+    int* value;
+    int max;
+} sSettings[] = {
+    { "spoilers", &gPortBottomSettings.spoilers, 1 },
+    { "small_picture", &gPortBottomSettings.smallPicture, 1 },
+    { "volume", &gPortBottomSettings.volume, 10 },
+    { "swap_buttons", &gPortBottomSettings.swapButtons, 1 },
+    { "arm_toggle", &gPortBottomSettings.armToggle, 1 },
+};
+#define SETTINGS_COUNT (sizeof(sSettings) / sizeof(sSettings[0]))
+
+static void ReadSettings(void)
+{
+    char line[64], name[32];
+    int value;
+    FILE* f = fopen(SETTINGS_PATH, "r");
+
+    while (f && fgets(line, sizeof(line), f)) {
+        if (sscanf(line, "%31[a-z_] = %d", name, &value) != 2)
+            continue;
+        for (size_t i = 0; i < SETTINGS_COUNT; i++) {
+            if (strcmp(name, sSettings[i].name) == 0 && value >= 0 && value <= sSettings[i].max)
+                *sSettings[i].value = value;
+        }
+    }
+    if (f)
+        fclose(f);
+}
+
+static void WriteSettings(void)
+{
+    FILE* f = fopen(SETTINGS_PATH, "w");
+
+    if (!f)
+        return;
+    for (size_t i = 0; i < SETTINGS_COUNT; i++)
+        fprintf(f, "%s = %d\n", sSettings[i].name, *sSettings[i].value);
+    fclose(f);
+}
 
 static void BottomThread(void* arg)
 {
@@ -768,9 +830,14 @@ static void BottomThread(void* arg)
         if (sBottomQuit)
             return;
         WriteLater();
-        Port_SecondScreenRender((uint32_t*)sBottomPixels[sBottomIndex ^ 1], BOTTOM_W, BOTTOM_H, sMode);
+        if (sSettingsSave) {
+            sSettingsSave = false;
+            WriteSettings();
+        }
+        if (sBottomDraw)
+            Port_BottomDraw((uint32_t*)sBottomPixels[sBottomIndex ^ 1], BOTTOM_TEX_W);
         __dmb();
-        sBottomDone = true;
+        sBottomDone = sBottomDraw;
         sBottomBusy = false;
     }
 }
@@ -796,6 +863,36 @@ static void BottomExit(void)
     threadFree(sBottomThread);
     sBottomThread = NULL;
     WriteLater();
+    if (sSettingsSave)
+        WriteSettings();
+}
+
+// Every frame: takes the picture the thread finished and gives it the next one.
+static void BottomUpdate(void)
+{
+    static unsigned ticks;
+
+    if (sBottomDone) {
+        sBottomDone = false;
+        sBottomIndex ^= 1;
+        sBottomDirty = true;
+    }
+    if (Port_BottomSettingsChanged()) {
+        SetVolume();
+        sSettingsSave = true;
+    }
+    if (ticks++ % 64 == 0) {
+        const time_t now = time(NULL);
+        const struct tm* t = localtime(&now);
+        Port_BottomSetClock(t->tm_hour, t->tm_min);
+    }
+    if (!sBottomThread || sBottomBusy || (ticks % 16 != 0 && !(sTouching && ticks % 2 == 0)))
+        return;
+    sBottomDraw = Port_BottomSnapshot();
+    if (sBottomDraw || sSettingsSave || sLaterReady) {
+        sBottomBusy = true;
+        LightEvent_Signal(&sBottomEvent);
+    }
 }
 
 bool Port_HostPresent(const uint32_t* abgr, int width, int height)
@@ -807,15 +904,7 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
     if (!aptMainLoop())
         return false;
 
-    if (sBottomDone) {
-        sBottomDone = false;
-        sBottomIndex ^= 1;
-        sBottomDirty = true;
-    }
-    if (Port_FrameCount() % 16 == 0 && sBottomThread && !sBottomBusy) {
-        sBottomBusy = true;
-        LightEvent_Signal(&sBottomEvent);
-    }
+    BottomUpdate();
 
     const u64 worked = svcGetSystemTick() - sFrameStart;
     u64 submit = 0;
@@ -826,7 +915,7 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         if (!sGpuPicture)
             Upload(&sTopTex, sTopPixels[sTopIndex], GBA_SCREEN_HEIGHT);
         if (sBottomDirty)
-            Upload(&sBottomTex, sBottomPixels[sBottomIndex], BOTTOM_H);
+            Upload(&sBottomTex, sBottomPixels[sBottomIndex], PORT_BOTTOM_H);
         C2D_Prepare();
         if (sGpuPicture) {
             Port_GpuRenderer_DrawFrame();
@@ -835,13 +924,16 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
             C2D_Prepare();
         } else {
             C3D_TexSetFilter(&sTopTex, GPU_NEAREST, GPU_NEAREST);
-            if (sScaled)
-                DrawImage(sTop, &sTopTex, 240, 160, 20, 0, 360, 240);
+            BeginScreen(sTop);
+            if (!gPortBottomSettings.smallPicture)
+                DrawImage(&sTopTex, 240, 160, 20, 0, 360, 240);
             else
-                DrawImage(sTop, &sTopTex, 240, 160, 80, 40, 240, 160);
+                DrawImage(&sTopTex, 240, 160, 80, 40, 240, 160);
         }
-        if (sBottomDirty)
-            DrawImage(sBottom, &sBottomTex, BOTTOM_W, BOTTOM_H, 0, 0, 320, 240);
+        if (sBottomDirty) {
+            BeginScreen(sBottom);
+            DrawImage(&sBottomTex, PORT_BOTTOM_W, PORT_BOTTOM_H, 0, 0, PORT_BOTTOM_W, PORT_BOTTOM_H);
+        }
         sBottomDirty = false;
         if (!sHold)
             EndFrame();
@@ -896,13 +988,103 @@ void Port_HostWaitFrame(void)
     EndFrame();
 }
 
+// ---- pause -------------------------------------------------------------------
+
+static bool sPauseWanted;
+
+static void ReadTouch(void)
+{
+    touchPosition t = { 0, 0 };
+
+    sTouching = (hidKeysHeld() & KEY_TOUCH) != 0;
+    if (sTouching)
+        hidTouchRead(&t);
+    Port_BottomTouch(sTouching, t.px, t.py);
+}
+
+// The last picture, darker, with the word on it. The picture stays in the
+// target since it was drawn: nothing else has to be drawn again.
+static void DrawPaused(bool first)
+{
+    if (first && sPausedW == 0) {
+        u32* pixels = linearMemAlign(TEX_W * 64 * sizeof(u32), 0x80);
+        if (pixels && C3D_TexInit(&sPausedTex, TEX_W, 64, GPU_RGBA8)) {
+            C3D_TexSetFilter(&sPausedTex, GPU_NEAREST, GPU_NEAREST);
+            memset(pixels, 0, TEX_W * 64 * sizeof(u32));
+            sPausedW = Port_BottomPausedText((uint32_t*)pixels, TEX_W);
+        }
+        BeginFrame();
+        if (sPausedW)
+            Upload(&sPausedTex, pixels, 64);
+        C3D_FrameEnd(0);
+        sFrameBegun = false;
+        // The pixels stay: the GPU copies them later, and only once.
+    }
+    if (!first && !sBottomDirty)
+        return;
+    BeginFrame();
+    if (sBottomDirty)
+        Upload(&sBottomTex, sBottomPixels[sBottomIndex], PORT_BOTTOM_H);
+    C2D_Prepare();
+    if (first) {
+        // The renderer leaves its own blending and depth behind.
+        C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+        C3D_AlphaTest(false, GPU_ALWAYS, 0);
+        C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD, GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA, GPU_ONE, GPU_ZERO);
+        C2D_SceneBegin(sTop);
+        C2D_DrawRectSolid(0, 0, 0.5f, 400, 240, C2D_Color32(0, 0, 0, 120));
+        C2D_Flush();
+        if (sPausedW)
+            DrawImage(&sPausedTex, sPausedW, PORT_BOTTOM_PAUSED_H, (float)(400 - sPausedW) / 2, (240 - PORT_BOTTOM_PAUSED_H) / 2,
+                      sPausedW, PORT_BOTTOM_PAUSED_H);
+        C2D_Prepare();
+    }
+    if (sBottomDirty) {
+        BeginScreen(sBottom);
+        DrawImage(&sBottomTex, PORT_BOTTOM_W, PORT_BOTTOM_H, 0, 0, PORT_BOTTOM_W, PORT_BOTTOM_H);
+    }
+    sBottomDirty = false;
+    EndFrame();
+}
+
+static uint16_t MapKeys(u32 held);
+
+// START stops the game right where it is, between two frames, and gives the
+// buttons to the bottom screen until START again.
 void Port_HostFrameBoundary(void)
 {
+    const u64 start = svcGetSystemTick();
+    bool first = true;
+
+    if (!sPauseWanted)
+        return;
+    sPauseWanted = false;
+    Port_BottomSetPaused(true);
+    for (;;) {
+        if (!aptMainLoop()) {
+            Port_RequestQuit();
+            break;
+        }
+        gspWaitForVBlank();
+        hidScanInput();
+        if (hidKeysDown() & KEY_START)
+            break;
+        ReadTouch();
+        Port_BottomKeys(MapKeys(hidKeysDown()), MapKeys(hidKeysHeld()));
+        sTouching |= (hidKeysHeld() & ~KEY_TOUCH) != 0; // redraw as often as for a finger
+        BottomUpdate();
+        DrawPaused(first);
+        first = false;
+    }
+    Port_BottomSetPaused(false);
+    sPerf.since += svcGetSystemTick() - start;
+    sDueTick = (double)svcGetSystemTick();
+    sFrameStart = sPartStart = svcGetSystemTick();
 }
 
 // ---- input -------------------------------------------------------------------
 
-uint16_t Port_HostPollKeys(void)
+static uint16_t MapKeys(u32 held)
 {
     static const struct {
         u32 from;
@@ -915,25 +1097,33 @@ uint16_t Port_HostPollKeys(void)
         { KEY_LEFT, PORT_KEY_LEFT },   { KEY_RIGHT, PORT_KEY_RIGHT },
     };
     u16 keys = 0;
-    u32 held, down;
 
-    hidScanInput();
-    held = hidKeysHeld();
-    down = hidKeysDown();
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
         if (held & map[i].from)
             keys |= map[i].to;
     }
-    // Touch: left half = map / status, right half = picture size.
-    if (down & KEY_TOUCH) {
-        touchPosition t;
-        hidTouchRead(&t);
-        if (t.px < 160)
-            sMode = sMode == PORT_SCREEN2_MAP ? PORT_SCREEN2_STATUS : PORT_SCREEN2_MAP;
-        else
-            sScaled = !sScaled;
-    }
     return keys;
+}
+
+uint16_t Port_HostPollKeys(void)
+{
+    const struct PortGameStatus* s = Port_ExtrasStatus();
+    u16 keys;
+
+    hidScanInput();
+    keys = MapKeys(hidKeysHeld());
+    ReadTouch();
+    if (s->playing && !s->demo) {
+        if (hidKeysDown() & KEY_START)
+            sPauseWanted = true;
+        keys &= ~PORT_KEY_START;
+        if (gPortBottomSettings.swapButtons) {
+            const u16 ab = keys & (PORT_KEY_A | PORT_KEY_B);
+            if (ab == PORT_KEY_A || ab == PORT_KEY_B)
+                keys ^= PORT_KEY_A | PORT_KEY_B;
+        }
+    }
+    return Port_BottomGameKeys(keys);
 }
 
 void Port_HostRumble(float low, float high, float pulse, int pulseMs)
@@ -1062,12 +1252,15 @@ bool Port_HostInit(const PortHostConfig* cfg)
 #endif
 #if defined(PORT_DEV_COMPARE) || defined(PORT_DEV_FRAMES)
     ReadDevEnvironment();
-    sScaled = false;
+    gPortBottomSettings.smallPicture = true;
 #endif
 #ifdef PORT_DEV_WARP
     setenv("MF_WARP", PORT_DEV_WARP, 1); // docs/PORT.md
     setenv("MF_WARP_FRAMES", "700", 1);
     setenv("MF_WARP_POWER_BOMBS", "1", 1);
+#endif
+#ifndef PORT_DEV_COMPARE
+    ReadSettings();
 #endif
     gfxInitDefault();
     APT_CheckNew3DS(&sNew3DS);
@@ -1092,6 +1285,7 @@ bool Port_HostInit(const PortHostConfig* cfg)
     virtuappu_mode1_set_old3ds_profile(!sNew3DS);
     virtuappu_mode1_set_output_buffer((uint32_t*)sTopPixels[0], TEX_W);
     AudioInit();
+    Port_BottomSetInfo(MF_VERSION, sNew3DS ? "New 3DS" : "Old 3DS");
     BottomInit();
     return true;
 }

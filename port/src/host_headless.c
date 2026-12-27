@@ -5,16 +5,18 @@
 //   mf_headless [--rom FILE] [--frames N] [--dump-every K] [--out DIR] [--save FILE]
 //                [--press FRAME:KEYS:LEN ...] [--wav FILE]
 //                [--state-save FRAME:FILE] [--state-load FRAME:FILE] [--width W]
-//                [--screen2 map|status]
+//                [--screen2 map|status|touch] [--touch FRAME:X:Y:LEN ...]
 //
 // Frames are written as PPM images (no dependencies). KEYS is a combination
 // of the letters A B s(elect) S(tart) R(ight) L(eft) U(p) D(own) r l.
 // --wav records the sound output (16-bit stereo, 48 kHz).
 // --state-save / --state-load write or restore a save state after FRAME.
 // --screen2 also dumps the second screen (screen2_NNNNNN.ppm) with each frame.
+// `touch` is the 3DS's 320x240 one (bottom_screen.c); --touch puts a finger on it.
 // MF_RUMBLE_LOG=1 logs the rumble events (port/src/extras.c).
 // --width renders a wider picture (widescreen option, e.g. 284 = 16:9).
 #include "port.h"
+#include "bottom_screen.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -37,6 +39,11 @@ static FILE* sWav;
 static uint32_t sWavFrames;
 static Press sPresses[1024];
 static int sPressCount;
+static struct {
+    int frame, x, y, length;
+} sTouches[64];
+static int sTouchCount;
+static bool sTouchScreen;
 
 typedef struct StateOp {
     uint64_t frame;
@@ -104,7 +111,13 @@ bool Port_HostInit(const PortHostConfig* cfg)
             p->length = (len && len != end) ? strtoull(len + 1, NULL, 10) : 1;
             i++;
         } else if (strcmp(a, "--screen2") == 0 && v) {
+            sTouchScreen = strcmp(v, "touch") == 0;
             sScreen2 = strcmp(v, "status") == 0 ? PORT_SCREEN2_STATUS : PORT_SCREEN2_MAP;
+            i++;
+        } else if (strcmp(a, "--touch") == 0 && v && sTouchCount < 64) {
+            if (sscanf(v, "%d:%d:%d:%d", &sTouches[sTouchCount].frame, &sTouches[sTouchCount].x,
+                       &sTouches[sTouchCount].y, &sTouches[sTouchCount].length) == 4)
+                sTouchCount++;
             i++;
         } else if ((strcmp(a, "--state-save") == 0 || strcmp(a, "--state-load") == 0) && v && sStateOpCount < 8) {
             StateOp* op = &sStateOps[sStateOpCount++];
@@ -197,7 +210,12 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 
     if (sDumpEvery != 0 && frame % sDumpEvery == 0) {
         WritePpm(abgr, width, height, frame, "frame");
-        if (sScreen2 != PORT_SCREEN2_OFF) {
+        if (sTouchScreen) {
+            static uint32_t touch[PORT_BOTTOM_W * PORT_BOTTOM_H];
+            Port_BottomSnapshot();
+            Port_BottomDraw(touch, PORT_BOTTOM_W);
+            WritePpm(touch, PORT_BOTTOM_W, PORT_BOTTOM_H, frame, "touch");
+        } else if (sScreen2 != PORT_SCREEN2_OFF) {
             static uint32_t screen2[256 * 240];
             Port_SecondScreenRender(screen2, 256, 240, sScreen2);
             WritePpm(screen2, 256, 240, frame, "screen2");
@@ -214,6 +232,14 @@ uint16_t Port_HostPollKeys(void)
     for (int i = 0; i < sPressCount; i++) {
         if (frame >= sPresses[i].frame && frame < sPresses[i].frame + sPresses[i].length)
             keys |= sPresses[i].keys;
+    }
+    if (sTouchScreen) {
+        int t = 0;
+        while (t < sTouchCount && !(frame >= (uint64_t)sTouches[t].frame &&
+                                    frame < (uint64_t)(sTouches[t].frame + sTouches[t].length)))
+            t++;
+        Port_BottomTouch(t < sTouchCount, t < sTouchCount ? sTouches[t].x : 0, t < sTouchCount ? sTouches[t].y : 0);
+        return Port_BottomGameKeys(keys);
     }
     return keys;
 }

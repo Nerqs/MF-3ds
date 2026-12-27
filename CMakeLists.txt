@@ -127,6 +127,7 @@ add_library(mf_port STATIC
     port/src/widescreen.c
     port/src/extras.c
     port/src/second_screen.c
+    port/src/bottom_screen.c
     port/src/pacing.c
     port/ppu/src/virtuappu.c
     port/ppu/src/mode1.c)

@@ -144,6 +144,10 @@ struct PortGameStatus {
     int powerBombs, maxPowerBombs;
     unsigned int items, itemsActive; /* PORT_ITEM_* (all active: Fusion has no switches) */
     int hours, minutes, seconds; /* in-game time */
+    int demo;          /* the title screen's demo is playing */
+    int title;         /* title screen (with its demo) and file select */
+    int ball;          /* Samus is a ball: the arm button is for power bombs */
+    int securityLevel; /* doors open up to this level, 0-4 */
 
     unsigned int events; /* PORT_EVENT_* */
     int damage;          /* energy lost this frame */
@@ -161,6 +165,7 @@ struct PortGameStatus {
     const unsigned short* mapPalettes;
     unsigned int mapPaletteCount;
     int mapMinX, mapMinY, mapMaxX, mapMaxY;
+    const unsigned short* mapAll; /* every room, known or not (only while playing) */
 };
 /* Fills `status` from the game's globals. Never changes the game. */
 void Port_GameStatus(struct PortGameStatus* status);

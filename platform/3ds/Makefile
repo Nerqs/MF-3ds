@@ -11,8 +11,8 @@ DEVKITARM ?= $(DEVKITPRO)/devkitARM
 
 REGION       ?= us
 FORCE_OLD3DS ?= 0
-VERSION      ?= 0.0.6
-TITLE        ?= MF TESTE 6
+VERSION      ?= 0.0.7
+TITLE        ?= MF TESTE 7
 ROOT         := ../..
 BUILD        := build/$(REGION)$(if $(filter 1,$(FORCE_OLD3DS)),-old)$(SUFFIX)
 TARGET       := mf3ds-$(REGION)$(if $(filter 1,$(FORCE_OLD3DS)),-old)$(SUFFIX)
@@ -53,7 +53,7 @@ GAME_ALL := $(filter-out $(ROOT)/src/status_screen.c,$(call rwildcard,$(ROOT)/sr
 GAME_SRC := $(filter-out $(DATA_FROM),$(GAME_ALL))
 DECOMP   := $(call rwildcard,$(ROOT)/port/decomp,*.c) $(wildcard $(ROOT)/port/game/*.c)
 PORT_SRC := $(addprefix $(ROOT)/port/src/,assets.c sha1.c gba_mem.c dma.c bios.c apu.c frame.c main.c warp.c \
-	widescreen.c extras.c second_screen.c) $(wildcard source/*.c)
+	widescreen.c extras.c bottom_screen.c) $(wildcard source/*.c)
 PPU_SRC  := $(wildcard ppu/src/*.c)
 GPU_SRC  := $(wildcard gpu/*.c)
 

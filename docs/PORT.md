@@ -148,6 +148,13 @@ forgotten when a save state is loaded, so no false events are seen.
   nothing. `mf_headless --screen2 map|status` also dumps that image with each
   capture.
 
+- **3DS touch screen** (`port/src/bottom_screen.c`, `port/game/bottom_art.c`):
+  320x240 pages (map, Samus, menu) made of the pause screen's own graphics.
+  The game's thread feeds it touches and takes a snapshot; a low-priority
+  thread draws it. START freezes the game at `Port_HostFrameBoundary` instead
+  of opening the pause screen. `mf_headless --screen2 touch --touch
+  FRAME:X:Y:LEN` tests it without a console.
+
 Options in `settings.ini` (`[rumble] gamepad, device, strength` and
 `[second_screen] mode = off | map | status`) and in the menu. Rumble is off by
 default; the second screen shows the map on Android (only when there is a
