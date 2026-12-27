@@ -38,7 +38,12 @@ bool PortPpuMzm_DoorDepthInView(int bx0, int by0, int bx1, int by1) { return fal
 void PortPpuMzm_DoorDepthSpan(int i, int* y, int* x0, int* x1) { *y = *x0 = *x1 = 0; }
 int PortPpuMzm_DoorTunnel(int* x, int* y, int* tx, int* ty, int* pause)
 {
-    *x = *y = *tx = *ty = *pause = 0;
+    // Asked with NULLs where only the answer matters.
+    int* const out[] = { x, y, tx, ty, pause };
+    for (int i = 0; i < 5; i++) {
+        if (out[i])
+            *out[i] = 0;
+    }
     return PORT_DOOR_TUNNEL_NONE;
 }
 bool PortPpuMzm_IsDoorDepthBlock(int blockX, int blockY) { return false; }

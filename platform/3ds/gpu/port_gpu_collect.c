@@ -1758,6 +1758,14 @@ static void LineScrollReach(const int16_t* scroll, int* before, int* after) {
 
 static PortGpuSubtex sLineSubtex[4][160];
 
+/* Metroid Fusion: past the GBA screen some scenes' layers go on mirrored
+ * (port/src/widescreen.c). The screen tile shown at screen tile tx. */
+static int MirrorTile(int mirror, int tx) {
+    if (tx < 0 && (mirror & 1)) return -1 - tx;
+    if (tx >= 30 && (mirror & 2)) return 59 - tx;
+    return tx;
+}
+
 static void CollectBgLayer(int bgIndex) {
     /* Two independent, mutually-exclusive window-clip sources tag/gate this
      * layer differently: rectWinVis (WIN0/WIN1) is carried on each pushed
@@ -1818,6 +1826,8 @@ static void CollectBgLayer(int bgIndex) {
     int startTileY = scrollY / 8;
     int fineX = scrollX % 8;
     int fineY = scrollY % 8;
+    extern int Port_WideMirror(int bg);
+    const int mirror = fineX == 0 ? Port_WideMirror(bgIndex) : 0;
 
     /* WIDE: this layer slides by its own share of the view's slide (a
      * parallax backdrop moving at half the camera's speed slides half as
@@ -2030,13 +2040,14 @@ static void CollectBgLayer(int bgIndex) {
         do {                                                                                        \
             const int tx_ = (TX), ty_ = (TY);                                                       \
             const int tileRow_ = (startTileY + ty_) & (mapHeightTiles - 1);                         \
-            const int tileCol_ = (startTileX + tx_) & (mapWidthTiles - 1);                          \
+            const int mtx_ = MirrorTile(mirror, tx_);                                               \
+            const int tileCol_ = (startTileX + mtx_) & (mapWidthTiles - 1);                         \
             const uint32_t mapAddr_ = screenBase +                                                  \
                 (uint32_t)(tileCol_ / 32 + (tileRow_ / 32) * blocksPerRow) * 0x800u +               \
                 (uint32_t)((tileRow_ % 32) * 32 + tileCol_ % 32) * 2u;                              \
             const uint16_t entry_ = (wideSrc.on && !TileInVramWindow(tx_, ty_))                     \
                                         ? WideBgEntry(&wideSrc, tx_, ty_)                           \
-                                        : PortGpu_GbaHalf(gVram + mapAddr_); \
+                                        : PortGpu_GbaHalf(gVram + mapAddr_) ^ (mtx_ != tx_ ? 0x400u : 0u); \
             LayerMapCheckCell(bgIndex, &pass, (startTileX + tx_) & (LM_COLS - 1),                   \
                               (startTileY + ty_) & (LM_ROWS - 1), entry_, charBase, bpp8,           \
                               TILE_CORR_MASK(tx_, ty_) != 0u || LM_FADE_EXCLUDED(entry_));           \
@@ -2054,7 +2065,7 @@ static void CollectBgLayer(int bgIndex) {
         LM_KEY(roomHasBlockCorrections); LM_KEY(roomHasTankOnThisBg ? PortPpuMzm_RoomTankCount() : 0);
         LM_KEY(roomHasDoorDepth); LM_KEY(PortLayerFix_ActiveCount());
         LM_KEY(fixOriginTileX - startTileX); LM_KEY(fixOriginTileY - startTileY);
-        LM_KEY(fadeExcl);
+        LM_KEY(fadeExcl); LM_KEY(mirror);
 #undef LM_KEY
         LayerMapScan* sc = &sLmScan[bgIndex];
         int dX = ((startTileX - sc->startTileX) + 32) & 63; dX -= 32;
@@ -2067,7 +2078,8 @@ static void CollectBgLayer(int bgIndex) {
                                 (LM_ROWS > 64 && startTileY - sc->startTileY != dY);
         const bool full = !sc->valid || sc->key != key || sLmStateStamp[bgIndex] == now ||
                           sc->frame + 1 != now || regWrapped ||
-                          dX > 16 || dX < -16 || dY > 16 || dY < -16;
+                          dX > 16 || dX < -16 || dY > 16 || dY < -16 ||
+                          (mirror && sChunksChangedNow > 0);
         if (full) {
             for (int ty = vTyLo; ty <= vTyHi; ++ty)
                 for (int tx = vTxLo; tx <= vTxHi; ++tx) LM_PROCESS(tx, ty);
@@ -2287,14 +2299,15 @@ layerDrawn:;
         for (int tx = txMin; tx <= txMax; ++tx) {
             if (COV_WORD(ty + covY, tx + covX) & COV_BIT(tx + covX)) continue;
             ++sPerfCount[PERF_COUNT_TILE_POSITIONS];
-            int tileCol = (startTileX + tx) & (mapWidthTiles - 1);
+            const int mtx = MirrorTile(mirror, tx);
+            int tileCol = (startTileX + mtx) & (mapWidthTiles - 1);
             int screenBlockX = tileCol / 32;
             int localCol = tileCol % 32;
             int screenBlockIndex = screenBlockX + screenBlockY * blocksPerRow;
             uint32_t mapAddr = screenBase + (uint32_t)screenBlockIndex * 0x800u + (uint32_t)(localRow * 32 + localCol) * 2u;
             uint16_t entry = (wideSrc.on && !TileInVramWindow(tx, ty))
                                  ? WideBgEntry(&wideSrc, tx, ty)
-                                 : PortGpu_GbaHalf(gVram + mapAddr);
+                                 : PortGpu_GbaHalf(gVram + mapAddr) ^ (mtx != tx ? 0x400u : 0u);
             if (entry == WIDE_ENTRY_NONE) continue;
             uint16_t tileId = entry & 0x3FFu;
             bool hflip = (entry & 0x0400u) != 0;

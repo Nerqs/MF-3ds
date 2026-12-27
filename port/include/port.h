@@ -104,6 +104,10 @@ void Port_WideNextFrame(void);
 bool Port_WidePlacement(int* origin, int* left, int* right);
 // Column of a sprite (OAM entry and its 9-bit x), from the GBA screen's.
 int Port_WideSpriteColumn(int slot, int x);
+// Sides where a layer shows itself mirrored past the GBA screen, as its map
+// has nothing (or something else) there.
+enum { PORT_WIDE_MIRROR_LEFT = 1, PORT_WIDE_MIRROR_RIGHT = 2 };
+int Port_WideMirror(int bg);
 #endif
 
 // One GBA frame: VBlank IRQ, scanline render with HBlank/VCount IRQs,

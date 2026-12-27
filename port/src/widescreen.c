@@ -17,11 +17,18 @@
 //     sticks to the edges of what is shown.
 //
 // Frames outside the in-game loop (title, menus, map, cutscenes) are drawn at
-// 240 px and centered.
+// 240 px and centered; on the 3DS the opening, the title and the file select
+// are wide too (SceneFrame).
 #include "port.h"
 
 #include "../ppu/include/cpu/mode1.h"
 #include "../ppu/include/virtuappu.h"
+
+#ifdef __3DS__
+// include/globals.h
+extern short gMainGameMode;
+enum { GAME_MODE_TITLE = 0, GAME_MODE_FILE_SELECT_OR_INTRO = 7 };
+#endif
 
 static int sWidth = GBA_SCREEN_WIDTH;
 
@@ -190,15 +197,63 @@ const uint32_t* Port_WideRenderFrame(int* width)
 
 #ifdef __3DS__
 static bool sPlaced;
+static bool sScene;
+static uint8_t sMirror[4];
+
+// The opening, the title and the file select, whose layers go on past the GBA
+// screen: up to column 256, or only as far as the screen where they are
+// mirrored on both sides. Told apart by the registers each one sets.
+static bool SceneFrame(void)
+{
+    const unsigned dispcnt = Port_IoRead16(IO_DISPCNT);
+    const unsigned bg0 = Port_IoRead16(0x08), bg1 = Port_IoRead16(0x0A);
+    const unsigned bg2 = Port_IoRead16(0x0C), bg3 = Port_IoRead16(0x0E);
+    const bool files = bg0 == 0x1E08 && bg1 == 0x1D09 && bg2 == 0x1C0A;
+
+    memset(sMirror, 0, sizeof(sMirror));
+    if (gMainGameMode != GAME_MODE_TITLE && gMainGameMode != GAME_MODE_FILE_SELECT_OR_INTRO)
+        return false;
+    if (bg3 != 0x1F03)
+        return false;
+    if (gMainGameMode == GAME_MODE_FILE_SELECT_OR_INTRO && !files && bg1 != 0x1E09)
+        return false; // the story of a new game
+    if (files) {
+        sMirror[3] = PORT_WIDE_MIRROR_LEFT | PORT_WIDE_MIRROR_RIGHT;
+    } else if (bg2 == 0x5D02 && dispcnt & 0x400) {
+        // The station goes by: its sky repeats without a seam. Then Samus.
+        sMirror[1] = PORT_WIDE_MIRROR_LEFT;
+    } else {
+        sMirror[3] = PORT_WIDE_MIRROR_LEFT;
+        if (bg1 == 0x1E01 || bg1 == 0x1D08) // the asteroids' chart
+            sMirror[1] = PORT_WIDE_MIRROR_LEFT | PORT_WIDE_MIRROR_RIGHT;
+    }
+    return true;
+}
 
 void Port_WideNextFrame(void)
 {
-    sPlaced = sFrame.set && sWidth > GBA_SCREEN_WIDTH;
+    const bool room = sFrame.set && sWidth > GBA_SCREEN_WIDTH;
+    const bool wasScene = sScene;
+
     sFrame.set = false;
-    if (sPlaced)
-        Place();
-    else
+    sScene = !room && sWidth > GBA_SCREEN_WIDTH && SceneFrame();
+    sPlaced = room || sScene;
+    if (!sPlaced || wasScene != sScene)
         sOrigin = -1;
+    if (room) {
+        memset(sMirror, 0, sizeof(sMirror));
+        Place();
+    } else if (sScene) {
+        memset(sFrame.tags, PORT_WIDE_OAM_WORLD, sizeof(sFrame.tags));
+        sOrigin = Port_WideExtra();
+        sVisL = 0;
+        sVisR = sWidth;
+    }
+}
+
+int Port_WideMirror(int bg)
+{
+    return sMirror[bg];
 }
 
 bool Port_WidePlacement(int* origin, int* left, int* right)
