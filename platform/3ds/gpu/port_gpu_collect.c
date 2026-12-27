@@ -1758,8 +1758,8 @@ static void LineScrollReach(const int16_t* scroll, int* before, int* after) {
 
 static PortGpuSubtex sLineSubtex[4][160];
 
-/* Metroid Fusion: past the GBA screen some scenes' layers go on mirrored
- * (port/src/widescreen.c). The screen tile shown at screen tile tx. */
+/* Metroid Fusion: past the GBA screen some scenes' layers go on mirrored, or
+ * spread out (Port_WideLayerSides). The screen tile shown at screen tile tx. */
 static int MirrorTile(int mirror, int tx) {
     if (tx < 0 && (mirror & 1)) return -1 - tx;
     if (tx >= 30 && (mirror & 2)) return 59 - tx;
@@ -1826,8 +1826,8 @@ static void CollectBgLayer(int bgIndex) {
     int startTileY = scrollY / 8;
     int fineX = scrollX % 8;
     int fineY = scrollY % 8;
-    extern int Port_WideMirror(int bg);
-    const int mirror = fineX == 0 ? Port_WideMirror(bgIndex) : 0;
+    extern int Port_WideLayerSides(int bg);
+    const int mirror = fineX == 0 ? Port_WideLayerSides(bgIndex) : 0;
 
     /* WIDE: this layer slides by its own share of the view's slide (a
      * parallax backdrop moving at half the camera's speed slides half as
@@ -2271,6 +2271,14 @@ static void CollectBgLayer(int bgIndex) {
             .u0 = u0, .u1 = u0 + (x1 - x0) / (float)LM_W,
             .v0 = v0, .v1 = v0 + (y1 - y0) / (float)LM_H,
         };
+        if (mirror & 4) {
+            /* A picture of 256 columns, spread over the whole view. */
+            x0 = (float)-eL;
+            x1 = (float)(240 + eR);
+            sLmSubtex[bgIndex].width = (uint16_t)(x1 - x0);
+            sLmSubtex[bgIndex].u0 = ((float)scrollX + sh) / (float)LM_W;
+            sLmSubtex[bgIndex].u1 = sLmSubtex[bgIndex].u0 + 256.0f / (float)LM_W;
+        }
         const int idx = AllocDrawItemSubtex(&sLmSubtex[bgIndex], (3 - priority) * 10 + (3 - bgIndex));
         if (idx >= 0) {
             DrawItem* item = &sDrawItems[idx];

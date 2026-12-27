@@ -36,12 +36,15 @@ static int sWidth = GBA_SCREEN_WIDTH;
 static struct {
     bool set;
     uint8_t tags[128];
+    int room; // -1: between two
     int cameraX, left, right;
 } sFrame;
 
 // Placement of the last wide frame (-1: the last frame wasn't wide).
 static int sOrigin = -1;
-static int sLastCameraX;
+static int sLastRoom, sLastCameraX, sLastLeft, sLastRight;
+static int sSlide; // how far the placement still is from where it belongs
+static bool sArriving; // in a new room, not there yet
 static int sVisL, sVisR; // columns of the frame that show room
 
 static uint32_t sWide[PORT_MAX_SCREEN_WIDTH * GBA_SCREEN_HEIGHT];
@@ -73,9 +76,10 @@ int Port_WideOrigin(void)
     return sOrigin >= 0 ? sOrigin : Port_WideExtra();
 }
 
-void Port_WideSetFrame(const unsigned char* oamTags, int cameraX, int left, int right)
+void Port_WideSetFrame(const unsigned char* oamTags, int room, int cameraX, int left, int right)
 {
     memcpy(sFrame.tags, oamTags, sizeof(sFrame.tags));
+    sFrame.room = room;
     sFrame.cameraX = cameraX;
     sFrame.left = left;
     sFrame.right = right;
@@ -104,14 +108,36 @@ static void Place(void)
         target = cam - left + (w - (right - left)) / 2; // narrow: center it
     target = Clamp(target, 0, 2 * extra);
 
-    // Glide when the bounds change (entering another scroll area), jump when
-    // the camera does (new room, save state).
-    if (sOrigin < 0 || cam - sLastCameraX > 64 || sLastCameraX - cam > 64)
-        sOrigin = target;
-    else if (sOrigin < target)
-        sOrigin = sOrigin + 2 < target ? sOrigin + 2 : target;
-    else if (sOrigin > target)
-        sOrigin = sOrigin - 2 > target ? sOrigin - 2 : target;
+    // At an edge the picture stops with the camera's own pace: any lag shows
+    // as a picture that goes too far and comes back. When the bounds change
+    // (entering another scroll area) it keeps its place, and gets where it
+    // belongs little by little as the camera moves, never against it. In a new
+    // room it glides there at once, with the door still on its way over the
+    // black screen, and it jumps when the camera does.
+    const int moved = cam - sLastCameraX;
+    if (sFrame.room >= 0 && sFrame.room != sLastRoom) {
+        sLastRoom = sFrame.room;
+        sArriving = true;
+    }
+    if (sOrigin < 0 || moved > 64 || moved < -64) {
+        sSlide = 0;
+    } else {
+        if (sFrame.left != sLastLeft || sFrame.right != sLastRight)
+            sSlide = sOrigin - target;
+        if (sArriving)
+            sSlide += Clamp(-sSlide, -2, 2);
+        const int most = (moved < 0 ? 1 - moved : 1 + moved) / 2;
+        const int step = moved == 0 ? 0 : Clamp(-sSlide, -most, most);
+        const int view = sLastCameraX - sOrigin;
+        if ((cam - target - sSlide - step - view) * moved >= 0)
+            sSlide += step;
+    }
+    sOrigin = Clamp(target + sSlide, 0, 2 * extra);
+    sSlide = sOrigin - target;
+    if (sSlide == 0)
+        sArriving = false;
+    sLastLeft = sFrame.left;
+    sLastRight = sFrame.right;
     sLastCameraX = cam;
 
     sVisL = Clamp(left - cam + sOrigin, 0, w);
@@ -198,11 +224,11 @@ const uint32_t* Port_WideRenderFrame(int* width)
 #ifdef __3DS__
 static bool sPlaced;
 static bool sScene;
-static uint8_t sMirror[4];
+static uint8_t sSides[4];
 
 // The opening, the title and the file select, whose layers go on past the GBA
-// screen: up to column 256, or only as far as the screen where they are
-// mirrored on both sides. Told apart by the registers each one sets.
+// screen: up to column 256, and those are spread over the whole width, or only
+// as far as the screen, and then they are mirrored on both sides. Told apart by the registers each one sets.
 static bool SceneFrame(void)
 {
     const unsigned dispcnt = Port_IoRead16(IO_DISPCNT);
@@ -210,7 +236,7 @@ static bool SceneFrame(void)
     const unsigned bg2 = Port_IoRead16(0x0C), bg3 = Port_IoRead16(0x0E);
     const bool files = bg0 == 0x1E08 && bg1 == 0x1D09 && bg2 == 0x1C0A;
 
-    memset(sMirror, 0, sizeof(sMirror));
+    memset(sSides, 0, sizeof(sSides));
     if (gMainGameMode != GAME_MODE_TITLE && gMainGameMode != GAME_MODE_FILE_SELECT_OR_INTRO)
         return false;
     if (bg3 != 0x1F03)
@@ -218,14 +244,14 @@ static bool SceneFrame(void)
     if (gMainGameMode == GAME_MODE_FILE_SELECT_OR_INTRO && !files && bg1 != 0x1E09)
         return false; // the story of a new game
     if (files) {
-        sMirror[3] = PORT_WIDE_MIRROR_LEFT | PORT_WIDE_MIRROR_RIGHT;
+        sSides[3] = PORT_WIDE_MIRROR_LEFT | PORT_WIDE_MIRROR_RIGHT;
     } else if (bg2 == 0x5D02 && dispcnt & 0x400) {
         // The station goes by: its sky repeats without a seam. Then Samus.
-        sMirror[1] = PORT_WIDE_MIRROR_LEFT;
+        sSides[1] = PORT_WIDE_SPREAD;
     } else {
-        sMirror[3] = PORT_WIDE_MIRROR_LEFT;
+        sSides[3] = PORT_WIDE_SPREAD;
         if (bg1 == 0x1E01 || bg1 == 0x1D08) // the asteroids' chart
-            sMirror[1] = PORT_WIDE_MIRROR_LEFT | PORT_WIDE_MIRROR_RIGHT;
+            sSides[1] = PORT_WIDE_MIRROR_LEFT | PORT_WIDE_MIRROR_RIGHT;
     }
     return true;
 }
@@ -241,7 +267,7 @@ void Port_WideNextFrame(void)
     if (!sPlaced || wasScene != sScene)
         sOrigin = -1;
     if (room) {
-        memset(sMirror, 0, sizeof(sMirror));
+        memset(sSides, 0, sizeof(sSides));
         Place();
     } else if (sScene) {
         memset(sFrame.tags, PORT_WIDE_OAM_WORLD, sizeof(sFrame.tags));
@@ -251,9 +277,9 @@ void Port_WideNextFrame(void)
     }
 }
 
-int Port_WideMirror(int bg)
+int Port_WideLayerSides(int bg)
 {
-    return sMirror[bg];
+    return sSides[bg];
 }
 
 bool Port_WidePlacement(int* origin, int* left, int* right)

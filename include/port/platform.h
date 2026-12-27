@@ -194,7 +194,7 @@ unsigned short Port_WideSpriteStatus(struct SpriteData* pSprite);
 /* OAM entries [from, to) belong to a sprite with a screen position. */
 void Port_WideMarkCenter(int from, int to);
 /* Port side: one in-game frame. `oamTags` gives the placement of each of the
- * 128 OAM entries (PORT_WIDE_OAM_*); cameraX is the left edge of the GBA
+ * 128 OAM entries (PORT_WIDE_OAM_*); room tells rooms apart (-1: between two); cameraX is the left edge of the GBA
  * screen and [left, right) the part of the room the camera may show, in
  * pixels of the room. */
 enum {
@@ -204,7 +204,7 @@ enum {
     PORT_WIDE_OAM_HUD_RIGHT, /* anchored to the right edge */
     PORT_WIDE_OAM_CENTER,    /* centered on the frame (banners) */
 };
-void Port_WideSetFrame(const unsigned char* oamTags, int cameraX, int left, int right);
+void Port_WideSetFrame(const unsigned char* oamTags, int room, int cameraX, int left, int right);
 
 void Port_Log(const char* fmt, ...);
 void Port_RequestQuit(void);

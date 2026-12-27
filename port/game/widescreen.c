@@ -279,12 +279,25 @@ void Port_WideInGameFrame(s32 hudEnd, s32 drewOam)
         bottom = BLOCK_TO_SUB_PIXEL(gBackgroundsData.clipdataHeight) - SCREEN_Y_BLOCK_PADDING;
     }
 
-    // An area as wide as the GBA screen (a lot of them are) would leave black
-    // on the sides: show what the room has behind its edges there.
+    // Where the camera stops inside the room (another scroll area next to it),
+    // the picture goes on with the room's own blocks: it doesn't have to move
+    // away from the camera there, nor move when the area changes. And an area
+    // as wide as the GBA screen (a lot of them are) would leave black on the
+    // sides: show what the room has behind its edges there.
+    BehindEdges(left, right, top, bottom, &behindLeft, &behindRight);
+    if (left > SCREEN_X_BLOCK_PADDING)
+    {
+        left -= behindLeft;
+        behindLeft = 0;
+    }
+    if (right < (s32)(BLOCK_TO_SUB_PIXEL(gBackgroundsData.clipdataWidth) - SCREEN_X_BLOCK_PADDING))
+    {
+        right += behindRight;
+        behindRight = 0;
+    }
     pad = PIXEL_TO_SUB_PIXEL(SCREEN_SIZE_X + 2 * extra) - (right - left);
     if (pad > 0)
     {
-        BehindEdges(left, right, top, bottom, &behindLeft, &behindRight);
         i = behindLeft < pad / 2 ? behindLeft : pad / 2;
         if (behindRight < pad - i)
             i = behindLeft < pad - behindRight ? behindLeft : pad - behindRight;
@@ -292,6 +305,7 @@ void Port_WideInGameFrame(s32 hudEnd, s32 drewOam)
         right += behindRight < pad - i ? behindRight : pad - i;
     }
 
-    Port_WideSetFrame(sTags, SUB_PIXEL_TO_PIXEL(gBg1XPosition), SUB_PIXEL_TO_PIXEL(left),
-        SUB_PIXEL_TO_PIXEL(right));
+    // While a door fades out the next room may already be loaded.
+    Port_WideSetFrame(sTags, gSubGameMode1 == SUB_GAME_MODE_LOADING_ROOM ? -1 : gCurrentArea << 8 | gCurrentRoom,
+        SUB_PIXEL_TO_PIXEL(gBg1XPosition), SUB_PIXEL_TO_PIXEL(left), SUB_PIXEL_TO_PIXEL(right));
 }
