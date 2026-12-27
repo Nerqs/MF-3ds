@@ -150,6 +150,7 @@ void Port_HostLoadSave(uint8_t* data, size_t size);
 void Port_HostWriteSave(const uint8_t* data, size_t size);
 // Writes the save through the host if the game changed it.
 void Port_FlushSave(void);
+void Port_FlushSaveWhenQuiet(void);
 
 // Rumble for this frame (port/src/extras.c). low/high: strength 0..1 of the
 // low / high frequency motors of a gamepad, sent every frame. pulse > 0: a

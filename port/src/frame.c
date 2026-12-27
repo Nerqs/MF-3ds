@@ -267,7 +267,7 @@ void Port_RunFrame(void)
     if (!Port_HostPresent(frame, width, GBA_SCREEN_HEIGHT))
         Port_RequestQuit();
     UpdateKeys();
-    Port_FlushSave();
+    Port_FlushSaveWhenQuiet();
     Port_HostWaitFrame();
 
     sFrameCount++;

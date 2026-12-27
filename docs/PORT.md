@@ -35,7 +35,7 @@ MF_WARP=DESTINATION[,DESTINATION...]
   - `credits:0`: just the credits.
   - `sr388:0`: the ending where the ship crashes into SR388.
   - `saxcloseup:0`: SA-X close-up.
-  - `save:0`: saves to slot A, resets and loads it from the menu.
+  - `save:0`: saves (slot A, see `MF_WARP_FILE`), resets and loads it from the menu.
   - `event:N` or `event:*`: the room where event N happens (bosses,
     abilities, SA-X encounters, escapes...) with the previous event, that is,
     just before it happens.
@@ -51,6 +51,7 @@ Other variables:
 - `MF_WARP_FRAMES=N`: frames per destination when there are several or `*` is
   used (300 by default). With a single destination it stays there. When the
   list ends the program exits.
+- `MF_WARP_FILE=N`: save file used, 0-2 = A-C (A by default).
 - `MF_WARP_ABILITIES=N`: number of abilities (0-18, in game order; 8 = up to
   the Varia Suit, 14 = up to the Gravity Suit). All by default.
 - `MF_WARP_MOVE=0`: no simulated input. By default, in rooms Samus runs

@@ -83,6 +83,7 @@ unsigned int Port_WarpInterval(void);
 int Port_WarpDirect(void);
 /* MF_WARP_ABILITIES=N: ability count (-1 = all). */
 int Port_WarpAbilities(void);
+int Port_WarpFile(void);
 /* Scripted input for the current target (PORT_WARP_SCRIPT_* in port.h). */
 void Port_WarpScript(int script);
 /* Which way Samus faces (the room script starts that way). */

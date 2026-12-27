@@ -168,6 +168,7 @@ static s32 WarpNextValue(s32 mode, s32 from)
 // Fresh game state, as starting a new file does.
 static void WarpNewFile(void)
 {
+    gMostRecentSaveFile = Port_WarpFile();
     gFileSelectFileInfo[gMostRecentSaveFile].exists = FALSE;
     Sram_CheckLoadSaveFile();
     gLanguage = LANGUAGE_ENGLISH;

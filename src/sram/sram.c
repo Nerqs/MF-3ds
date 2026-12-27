@@ -4,6 +4,16 @@
 #include "io.h"
 #include "macros.h"
 
+#ifdef PLATFORM_PC
+// PORT: tells the host that save memory changed, so it gets written to the
+// save file. Reads also go through these functions, with a RAM destination.
+static void SramNotifyWritten(const u8* dest)
+{
+    if (dest >= (const u8*)SRAM_BASE && dest < (const u8*)SRAM_BASE + SRAM_SIZE)
+        Port_SramWritten();
+}
+#endif
+
 static const char sSramVersion[] = "SRAM_V112";
 
 static void SramWriteUncheckedInternal(u8* src, u8* dest, u32 size)
@@ -25,6 +35,7 @@ void SramWriteUnchecked(u8* src, u8* dest, u32 size)
 #ifdef PLATFORM_PC
     // The GBA copies the function to the stack to run it; natively just call it.
     SramWriteUncheckedInternal(src, dest, size);
+    SramNotifyWritten(dest);
     return;
 #endif
     func_ptr = (u16*)SramWriteUncheckedInternal;
@@ -42,6 +53,10 @@ void SramWrite(u8* src, u8* dest, u32 size)
 {
     u16 w = READ_16(REG_WAITCNT) & ~WAIT_SRAM_CYCLES_MASK | WAIT_SRAM_8CYCLES;
     WRITE_16(REG_WAITCNT, w);
+
+#ifdef PLATFORM_PC
+    SramNotifyWritten(dest);
+#endif
 
     while (size-- != 0)
         *dest++ = *src++;

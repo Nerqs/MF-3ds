@@ -11,8 +11,8 @@ DEVKITARM ?= $(DEVKITPRO)/devkitARM
 
 REGION       ?= us
 FORCE_OLD3DS ?= 0
-VERSION      ?= 0.0.2
-TITLE        ?= MF TESTE 2
+VERSION      ?= 0.0.3
+TITLE        ?= MF TESTE 3
 ROOT         := ../..
 BUILD        := build/$(REGION)$(if $(filter 1,$(FORCE_OLD3DS)),-old)$(SUFFIX)
 TARGET       := mf3ds-$(REGION)$(if $(filter 1,$(FORCE_OLD3DS)),-old)$(SUFFIX)

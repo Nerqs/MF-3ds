@@ -793,12 +793,24 @@ void Port_HostRomAccepted(const uint8_t* rom, size_t size)
 
 void Port_HostLoadSave(uint8_t* data, size_t size)
 {
-    FILE* f = fopen(SAVE_PATH, "rb");
-    if (!f)
-        return;
-    if (fread(data, 1, size, f) != size)
-        Port_Log("%s is short", SAVE_PATH);
-    fclose(f);
+    // The backup is there alone if the power went off during the swap below.
+    static const char* const paths[] = { SAVE_PATH, SAVE_PATH ".bak" };
+
+    for (int i = 0; i < 2; i++) {
+        FILE* f = fopen(paths[i], "rb");
+        size_t got;
+        if (!f)
+            continue;
+        got = fread(data, 1, size, f);
+        fclose(f);
+        if (got == size) {
+            Port_Log("save read from %s", paths[i]);
+            return;
+        }
+        Port_Log("%s is short", paths[i]);
+        memset(data, 0xFF, size);
+    }
+    Port_Log("no save yet");
 }
 
 void Port_HostWriteSave(const uint8_t* data, size_t size)
@@ -821,6 +833,8 @@ void Port_HostWriteSave(const uint8_t* data, size_t size)
     rename(SAVE_PATH, SAVE_PATH ".bak");
     if (rename(SAVE_PATH ".new", SAVE_PATH) != 0)
         Port_Log("can't replace the save");
+    else
+        Port_Log("saved at frame %llu", (unsigned long long)Port_FrameCount());
 }
 
 // ---- start and end -------------------------------------------------------------

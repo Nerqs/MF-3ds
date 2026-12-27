@@ -8,6 +8,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -16,6 +17,8 @@
 static jmp_buf sExitJump;
 static bool sQuit;
 static bool sSramDirty;
+static unsigned sSramQuietFrames;
+static uint8_t sSavedSram[sizeof(gPortSram)]; // what the save file holds
 
 void Port_RequestQuit(void)
 {
@@ -35,14 +38,27 @@ _Noreturn void Port_ExitToMain(void)
 void Port_SramWritten(void)
 {
     sSramDirty = true;
+    sSramQuietFrames = 0;
+}
+
+// The game writes a save in steps, one per frame: wait for the last one, so
+// the file is written once and never holds half a save.
+void Port_FlushSaveWhenQuiet(void)
+{
+    if (sSramDirty && ++sSramQuietFrames >= 10)
+        Port_FlushSave();
 }
 
 void Port_FlushSave(void)
 {
     if (!sSramDirty)
         return;
-    Port_HostWriteSave(gPortSram, sizeof(gPortSram));
     sSramDirty = false;
+    // Every boot rewrites the same header: nothing to save then.
+    if (memcmp(sSavedSram, gPortSram, sizeof(gPortSram)) == 0)
+        return;
+    Port_HostWriteSave(gPortSram, sizeof(gPortSram));
+    memcpy(sSavedSram, gPortSram, sizeof(gPortSram));
 }
 
 #ifndef __3DS__ // platform/3ds/source/main_3ds.c has its own
@@ -115,6 +131,7 @@ int Port_Main(int argc, char** argv)
     // Erased flash reads as 0xFF; the host overwrites it with the save file.
     memset(gPortSram, 0xFF, sizeof(gPortSram));
     Port_HostLoadSave(gPortSram, sizeof(gPortSram));
+    memcpy(sSavedSram, gPortSram, sizeof(gPortSram));
 
     if (setjmp(sExitJump) == 0) {
         // asm/crt0.s: `bl AgbMain; b _start` — AgbMain returns on soft reset.
