@@ -27,6 +27,7 @@ typedef struct PortBottomSettings {
     int volume;      // 0-10
     int swapButtons; // A shoots and B jumps
     int armToggle;   // R switches missiles on and off instead of being held
+    int hudBelow;    // energy, missiles and map only on the touch screen
     int language;    // of the game's texts, one of PORT_LANGUAGE_*
 } PortBottomSettings;
 
@@ -90,5 +91,8 @@ void Port_BottomDraw(uint32_t* pixels, int pitch);
 // Returns its width.
 #define PORT_BOTTOM_PAUSED_H 48
 int Port_BottomPausedText(uint32_t* pixels, int pitch);
+// The same for the question asked before skipping the story, in the game's language.
+#define PORT_BOTTOM_SKIP_H 72
+int Port_BottomSkipText(uint32_t* pixels, int pitch);
 
 #endif // BOTTOM_SCREEN_H

@@ -6,7 +6,7 @@
 //                [--press FRAME:KEYS:LEN ...] [--wav FILE]
 //                [--state-save FRAME:FILE] [--state-load FRAME:FILE] [--width W]
 //                [--screen2 map|status|touch] [--touch FRAME:X:Y:LEN ...]
-//                [--language en|pt-br]
+//                [--language en|pt-br] [--skip-intro FRAME] [--hud-below]
 //
 // Frames are written as PPM images (no dependencies). KEYS is a combination
 // of the letters A B s(elect) S(tart) R(ight) L(eft) U(p) D(own) r l.
@@ -17,6 +17,7 @@
 // MF_RUMBLE_LOG=1 logs the rumble events (port/src/extras.c).
 // --width renders a wider picture (widescreen option, e.g. 284 = 16:9).
 #include "port.h"
+#include "port_intro.h"
 #include "port_language.h"
 #include "bottom_screen.h"
 
@@ -78,6 +79,8 @@ static uint16_t ParseKeys(const char* s)
     return keys;
 }
 
+static uint64_t sSkipIntro; // the frame, 0 = never
+
 bool Port_HostInit(const PortHostConfig* cfg)
 {
     for (int i = 1; i < cfg->argc; i++) {
@@ -105,6 +108,11 @@ bool Port_HostInit(const PortHostConfig* cfg)
             i++;
         } else if (strcmp(a, "--language") == 0 && v) {
             gPortBottomSettings.language = strcmp(v, "pt-br") == 0 ? PORT_LANGUAGE_PT_BR : PORT_LANGUAGE_ENGLISH;
+            i++;
+        } else if (strcmp(a, "--hud-below") == 0) {
+            gPortBottomSettings.hudBelow = 1;
+        } else if (strcmp(a, "--skip-intro") == 0 && v) {
+            sSkipIntro = strtoull(v, NULL, 10);
             i++;
         } else if (strcmp(a, "--wav") == 0 && v) {
             sWavPath = v;
@@ -295,6 +303,11 @@ void Port_HostRumble(float low, float high, float pulse, int pulseMs)
 
 void Port_HostFrameBoundary(void)
 {
+    if (sSkipIntro != 0 && Port_FrameCount() == sSkipIntro) {
+        Port_Log("intro: %s at frame %llu", Port_IntroPlaying() ? "skipped" : "not playing", (unsigned long long)sSkipIntro);
+        if (Port_IntroPlaying())
+            Port_IntroSkip();
+    }
     for (int i = 0; i < sStateOpCount; i++) {
         const StateOp* op = &sStateOps[i];
         if (op->frame != Port_FrameCount())

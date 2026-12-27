@@ -213,6 +213,14 @@ just draws more:
 - Everything outside the in-game loop (title, menus, map, cutscenes) is drawn
   at 240 px in the center. Save states don't change.
 
+## Skipping the story, HUD on the touch screen
+
+START during the story of a new game asks whether to skip it
+(`port/game/intro_skip.c`): the game goes to the story's own last stage, which
+saves the file. Test: `mf_headless --skip-intro FRAME`. With MENU > TELA > HUD
+set to "Só embaixo" (`--hud-below`) the HUD's sprites are switched off after
+the game makes them and the map page shows the energy.
+
 ## Texts in Brazilian Portuguese
 
 The translation is `port/lang/pt-br.txt` (the marks are explained at its top).

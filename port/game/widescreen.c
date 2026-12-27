@@ -229,6 +229,14 @@ void Port_WideInGameFrame(s32 hudEnd, s32 drewOam)
     s32 behindRight;
     struct Scroll* pScroll;
 
+    // The HUD only on the touch screen: its sprites are switched off. The game
+    // makes them again on every frame.
+    if (drewOam && Port_HudBelow())
+    {
+        for (i = 0; i < hudEnd; i++)
+            *(u16*)&gOamData[i] = 0x200; // not drawn (GBA attribute 0)
+    }
+
     if (extra == 0)
         return;
 

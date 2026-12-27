@@ -18,6 +18,7 @@
 #include "bottom_screen.h"
 #include "states.h"
 #include "port.h"
+#include "port_intro.h"
 #include "port_language.h"
 #include "../gpu/port_gpu_platform.h"
 #include "../../../port/ppu/include/cpu/mode1.h"
@@ -156,8 +157,16 @@ static C3D_Tex sTopTex, sBottomTex;
 static u32* sTopPixels[2]; // one is drawn into while the GPU may read the other
 static int sTopIndex;
 static u32* sBottomPixels[2]; // one on the screen, one being drawn
-static C3D_Tex sPausedTex;    // the word on the top screen
-static int sPausedW;
+// What is said on the top screen while the game is stopped.
+typedef struct Sign {
+    int height;
+    int (*draw)(uint32_t* pixels, int pitch); // returns the width
+    C3D_Tex tex;
+    u32* pixels;
+    int width;
+} Sign;
+static Sign sPausedSign = { .height = PORT_BOTTOM_PAUSED_H, .draw = Port_BottomPausedText };
+static Sign sSkipSign = { .height = PORT_BOTTOM_SKIP_H, .draw = Port_BottomSkipText };
 static int sBottomIndex;
 static bool sHaveTop;
 static bool sBottomDirty;
@@ -898,6 +907,7 @@ static const struct {
     { "volume", &gPortBottomSettings.volume, 10 },
     { "swap_buttons", &gPortBottomSettings.swapButtons, 1 },
     { "arm_toggle", &gPortBottomSettings.armToggle, 1 },
+    { "hud_below", &gPortBottomSettings.hudBelow, 1 },
     { "language", &gPortBottomSettings.language, PORT_LANGUAGE_COUNT - 1 },
 };
 #define SETTINGS_COUNT (sizeof(sSettings) / sizeof(sSettings[0]))
@@ -1119,7 +1129,7 @@ void Port_HostWaitFrame(void)
 
 // ---- pause -------------------------------------------------------------------
 
-static bool sPauseWanted;
+static bool sPauseWanted, sSkipWanted;
 
 static void ReadTouch(void)
 {
@@ -1133,21 +1143,24 @@ static void ReadTouch(void)
 
 // The last picture, darker, with the word on it. The picture stays in the
 // target since it was drawn: nothing else has to be drawn again.
-static void DrawPaused(bool first)
+static void DrawPaused(Sign* sign, bool first)
 {
-    if (first && sPausedW == 0) {
-        u32* pixels = linearMemAlign(TEX_W * 64 * sizeof(u32), 0x80);
-        if (pixels && C3D_TexInit(&sPausedTex, TEX_W, 64, GPU_RGBA8)) {
-            C3D_TexSetFilter(&sPausedTex, GPU_NEAREST, GPU_NEAREST);
-            memset(pixels, 0, TEX_W * 64 * sizeof(u32));
-            sPausedW = Port_BottomPausedText((uint32_t*)pixels, TEX_W);
+    if (first) {
+        // Drawn again each time: the language may have changed. The pixels
+        // stay, as the GPU copies them later.
+        if (!sign->pixels && C3D_TexInit(&sign->tex, TEX_W, 128, GPU_RGBA8)) {
+            C3D_TexSetFilter(&sign->tex, GPU_NEAREST, GPU_NEAREST);
+            sign->pixels = linearMemAlign(TEX_W * 128 * sizeof(u32), 0x80);
+        }
+        if (sign->pixels) {
+            memset(sign->pixels, 0, TEX_W * 128 * sizeof(u32));
+            sign->width = sign->draw((uint32_t*)sign->pixels, TEX_W);
         }
         BeginFrame();
-        if (sPausedW)
-            Upload(&sPausedTex, pixels, 64);
+        if (sign->width)
+            Upload(&sign->tex, sign->pixels, 128);
         C3D_FrameEnd(0);
         sFrameBegun = false;
-        // The pixels stay: the GPU copies them later, and only once.
     }
     if (!first && !sBottomDirty)
         return;
@@ -1163,9 +1176,9 @@ static void DrawPaused(bool first)
         C2D_SceneBegin(sTop);
         C2D_DrawRectSolid(0, 0, 0.5f, 400, 240, C2D_Color32(0, 0, 0, 120));
         C2D_Flush();
-        if (sPausedW)
-            DrawImage(&sPausedTex, sPausedW, PORT_BOTTOM_PAUSED_H, (float)(400 - sPausedW) / 2, (240 - PORT_BOTTOM_PAUSED_H) / 2,
-                      sPausedW, PORT_BOTTOM_PAUSED_H);
+        if (sign->width)
+            DrawImage(&sign->tex, sign->width, sign->height, (float)(400 - sign->width) / 2, (240 - sign->height) / 2,
+                      sign->width, sign->height);
         C2D_Prepare();
     }
     if (sBottomDirty) {
@@ -1178,6 +1191,39 @@ static void DrawPaused(bool first)
 
 static uint16_t MapKeys(u32 held);
 
+// The time since `start` doesn't count.
+static void Resume(u64 start)
+{
+    sPerf.since += svcGetSystemTick() - start;
+    sDueTick = (double)svcGetSystemTick();
+    sFrameStart = sPartStart = svcGetSystemTick();
+}
+
+// START in the story of a new game: the scene stops until it is answered.
+static void AskSkip(void)
+{
+    const u64 start = svcGetSystemTick();
+
+    for (bool first = true;; first = false) {
+        if (!aptMainLoop()) {
+            Port_RequestQuit();
+            break;
+        }
+        gspWaitForVBlank();
+        hidScanInput();
+        const u32 down = hidKeysDown();
+        if (!first && (down & KEY_A)) {
+            Port_IntroSkip();
+            break;
+        }
+        if (!first && (down & (KEY_B | KEY_START)))
+            break;
+        BottomUpdate();
+        DrawPaused(&sSkipSign, first);
+    }
+    Resume(start);
+}
+
 // START stops the game right where it is, between two frames, and gives the
 // buttons to the bottom screen until START again.
 void Port_HostFrameBoundary(void)
@@ -1187,6 +1233,11 @@ void Port_HostFrameBoundary(void)
 
     if (States_Update(false))
         sPauseWanted = false;
+    if (sSkipWanted) {
+        sSkipWanted = false;
+        if (Port_IntroPlaying())
+            AskSkip();
+    }
     if (!sPauseWanted)
         return;
     sPauseWanted = false;
@@ -1207,13 +1258,11 @@ void Port_HostFrameBoundary(void)
         if (States_Update(true))
             break; // on with the game that was loaded
         BottomUpdate();
-        DrawPaused(first);
+        DrawPaused(&sPausedSign, first);
         first = false;
     }
     Port_BottomSetPaused(false);
-    sPerf.since += svcGetSystemTick() - start;
-    sDueTick = (double)svcGetSystemTick();
-    sFrameStart = sPartStart = svcGetSystemTick();
+    Resume(start);
 }
 
 // ---- input -------------------------------------------------------------------
@@ -1256,6 +1305,8 @@ uint16_t Port_HostPollKeys(void)
             if (ab == PORT_KEY_A || ab == PORT_KEY_B)
                 keys ^= PORT_KEY_A | PORT_KEY_B;
         }
+    } else if (Port_IntroPlaying() && (hidKeysDown() & KEY_START)) {
+        sSkipWanted = true;
     }
     return Port_BottomGameKeys(keys);
 }

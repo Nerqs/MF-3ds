@@ -5,6 +5,7 @@
 // player's ROM: the metal frame (stretched from 240x160), the map tiles, the
 // status page's Samus and numbers, and the two fonts.
 #include "bottom_screen.h"
+#include "port_intro.h"
 #include "port_language.h"
 #include "bottom_art.h"
 #include "port.h"
@@ -63,6 +64,7 @@ enum {
 typedef struct View {
     bool title; // no game yet: only the menu works
     bool dark;  // a scene: nothing to show
+    bool intro; // the story of a new game, which START skips
     int page, menu;
     int zoom;       // 1 or 2
     int camX, camY; // map pixel at the middle of the page
@@ -556,6 +558,25 @@ static void DrawObjective(const View* v)
     }
 }
 
+// What the HUD of the top screen shows and the page has no other place for.
+static void DrawEnergy(const View* v)
+{
+    const int x = 104, y = 176, w = 202, h = 25;
+    const int tanks = MinI(v->s.maxEnergy / 100, 20), full = v->s.energy / 100;
+    char text[8];
+
+    Fill(x - 1, y - 1, w + 2, h + 2, PANEL_EDGE);
+    Fill(x, y, w, h, PANEL);
+    Big(x + 8, y + 5, "ENERGIA", CYAN, DARK);
+    snprintf(text, sizeof(text), "%02d", v->s.energy % 100);
+    Big(x + 72, y + 5, text, v->s.energy < 30 ? RGB(248, 72, 72) : RGB(248, 248, 248), DARK);
+    for (int i = 0; i < tanks; i++) {
+        const int tx = x + 96 + i % 10 * 10, ty = y + (tanks > 10 ? 3 + i / 10 * 10 : 8);
+        Fill(tx, ty, 9, 9, PANEL_EDGE);
+        Fill(tx + 1, ty + 1, 7, 7, i < full ? RGB(248, 64, 152) : DARK);
+    }
+}
+
 static void DrawMap(const View* v)
 {
     const int cell = 8 * v->zoom;
@@ -583,6 +604,8 @@ static void DrawMap(const View* v)
         ArmButton(v, 36, v->armMissiles, v->pressed == HIT_MISSILES, 97, v->s.missiles);
     if (v->s.items & PORT_ITEM_POWER_BOMBS)
         ArmButton(v, 74, v->armBombs, v->pressed == HIT_POWER_BOMBS, 169, v->s.powerBombs);
+    if (v->settings.hudBelow && v->s.maxEnergy > 0)
+        DrawEnergy(v);
     PlateText(14, 176, 84, 25, v->objective, v->pressed == HIT_OBJECTIVE, "OBJETIVO");
     if (v->objective)
         DrawObjective(v);
@@ -696,6 +719,13 @@ static void DrawTitle(const View* v)
         CopyStatus(80, 40, 64, 112, 128, 48, CYAN); // without the lines to the equipment
     }
     DrawFrame(v, "METROID FUSION");
+    if (v->intro) {
+        const char* s = v->settings.language == PORT_LANGUAGE_PT_BR ? "START: pular a história" : "START: skip the story";
+        const int w = BigWidth(s);
+        Chamfer((W - w) / 2 - 10, 170, w + 20, 22, 4, PANEL_EDGE);
+        Chamfer((W - w) / 2 - 9, 171, w + 18, 20, 4, PANEL);
+        Big((W - w) / 2, 173, s, RGB(248, 248, 248), DARK);
+    }
 }
 
 static void DrawSamus(const View* v)
@@ -787,6 +817,7 @@ static int MenuRows(int menu, PortBottomSettings* set, Row* rows)
         break;
     case MENU_SCREEN:
         ROW("Imagem", &set->picture, PORT_PICTURE_COUNT, "%s", sPictureNames[set->picture]);
+        ROW("HUD", &set->hudBelow, 2, set->hudBelow ? "Só embaixo" : "Em cima");
         break;
     case MENU_SOUND:
         ROW("Volume", &set->volume, 11, "%d", set->volume);
@@ -1030,6 +1061,7 @@ bool Port_BottomSnapshot(void)
     v->s.events = v->s.damage = v->s.fallHeight = v->s.shake = v->s.powerBombBlast = v->s.ball = 0;
     v->s.playing = v->s.paused = 0;
     v->title = s->title;
+    v->intro = Port_IntroPlaying();
     v->dark = !s->title && s->area < 0 && !s->playing && !s->paused;
     if (v->title && v->page == PAGE_MAP)
         v->page = PAGE_SAMUS;
@@ -1068,6 +1100,10 @@ bool Port_BottomSnapshot(void)
             Port_AreaMap(v->area, v->known, v->all);
             sKnownArea = v->area;
         }
+    } else if (s->paused && v->area != sKnownArea) {
+        // The first talk of a new game comes before any room.
+        Port_AreaMap(v->area, v->known, v->all);
+        sKnownArea = v->area;
     }
     if (!v->title && !v->dark && v->page == PAGE_MAP) {
         UpdateCamera(v);
@@ -1126,6 +1162,26 @@ void Port_BottomDraw(uint32_t* pixels, int pitch)
         break;
     }
     DrawTabs(v);
+}
+
+int Port_BottomSkipText(uint32_t* pixels, int pitch)
+{
+    const bool pt = gPortBottomSettings.language == PORT_LANGUAGE_PT_BR;
+    const char* question = pt ? "Pular a história?" : "Skip the story?";
+    const char* const answers[] = { pt ? "A: sim" : "A: yes", pt ? "B: não" : "B: no" };
+    const int w = 240;
+
+    if (!Prepare())
+        return 0;
+    sPx = pixels;
+    sPitch = pitch;
+    Fill(0, 0, w, PORT_BOTTOM_SKIP_H, PANEL_EDGE);
+    Fill(2, 2, w - 4, PORT_BOTTOM_SKIP_H - 4, PANEL);
+    Fill(2, 2, w - 4, 4, CYAN);
+    Big((w - BigWidth(question)) / 2, 16, question, RGB(248, 248, 248), DARK);
+    for (int i = 0; i < 2; i++)
+        Big(w * (1 + i * 2) / 4 - BigWidth(answers[i]) / 2, 44, answers[i], CYAN, DARK);
+    return w;
 }
 
 int Port_BottomPausedText(uint32_t* pixels, int pitch)
@@ -1445,6 +1501,8 @@ void Port_BottomSetInfo(const char* version, const char* console)
 }
 
 static bool sFireCharges;
+
+int Port_HudBelow(void) { return gPortBottomSettings.hudBelow; }
 
 int Port_MissileChargesWithFire(void)
 {
