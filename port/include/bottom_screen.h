@@ -45,6 +45,40 @@ uint16_t Port_BottomGameKeys(uint16_t keys);
 // True once after a setting changed (to save them).
 bool Port_BottomSettingsChanged(void);
 
+// ---- save states (MENU > ESTADOS SALVOS) ----
+// The host keeps the files; this side shows them and says what was asked for.
+enum { PORT_STATE_READY, PORT_STATE_OTHER_VERSION, PORT_STATE_WRITING, PORT_STATE_FAILED };
+typedef struct PortStateInfo {
+    int id;    // of the file; the number shown is the place in the list
+    int state; // PORT_STATE_READY...
+    int area;  // -1: not in a room
+    int energy, maxEnergy, missiles, maxMissiles, powerBombs, maxPowerBombs;
+    int hours, minutes;                           // of the game
+    int year, month, day, clockHours, clockMinutes; // when it was made
+    char version[16];
+} PortStateInfo;
+
+#define PORT_STATE_SHOT_W 200
+#define PORT_STATE_SHOT_H 120
+
+typedef enum PortStateAction {
+    PORT_STATE_ACTION_NONE,
+    PORT_STATE_ACTION_NEW,
+    PORT_STATE_ACTION_OPEN, // it will be shown in full: needs Port_BottomSetStateShot
+    PORT_STATE_ACTION_LOAD,
+    PORT_STATE_ACTION_OVERWRITE,
+    PORT_STATE_ACTION_DELETE,
+} PortStateAction;
+
+// What was asked for since the last call, and the state's id.
+PortStateAction Port_BottomStateAction(int* id);
+// The list, newest first. It must stay there; call again after changing it.
+void Port_BottomSetStates(const PortStateInfo* list, int count);
+// The picture of the state shown in full: RGB565, or NULL if there is none.
+void Port_BottomSetStateShot(const uint16_t* pixels);
+// Back to the map, once a state was loaded.
+void Port_BottomStateLoaded(void);
+
 // Keeps what the screen should show now. False if it is what it shows already.
 // Not while Port_BottomDraw runs.
 bool Port_BottomSnapshot(void);

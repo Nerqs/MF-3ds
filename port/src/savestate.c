@@ -23,11 +23,13 @@
 #include "port.h"
 #include "port_assets.h"
 
+#ifndef __3DS__
 #include <link.h>
+#endif
 #include <stdint.h>
 
 #define STATE_MAGIC "MFSTATE\0\0"
-#define STATE_VERSION 1
+#define STATE_VERSION 2
 
 // Bounds of the section, made by the linker.
 extern unsigned char __start_mf_state[];
@@ -50,6 +52,7 @@ typedef struct StateHeader {
     uint64_t ewramOffset;  // gPortEwram - module base
     uint64_t sectionOffset;
     uint64_t codeOffset;   // a function, Port_StateSave - module base
+    uint64_t codeHash;     // 3DS: of the whole code, as it is always at the same address
     // Where things were when the state was saved (for relocation).
     uint64_t moduleBase;
     uint64_t romBase;
@@ -76,6 +79,28 @@ typedef struct ModuleRange {
     uintptr_t probe; // an address inside the module
     uintptr_t lo, hi;
 } ModuleRange;
+
+#ifdef __3DS__
+extern unsigned char __start__[], __end__[], __exidx_start[];
+
+static ModuleRange Module(void)
+{
+    return (ModuleRange){ 0, (uintptr_t)__start__, (uintptr_t)__end__ };
+}
+
+static uint64_t CodeHash(void)
+{
+    static uint32_t hash;
+
+    if (hash == 0) {
+        hash = 2166136261u;
+        for (const uint32_t* p = (const uint32_t*)__start__; p < (const uint32_t*)__exidx_start; p++)
+            hash = (hash ^ *p) * 16777619u;
+    }
+    return hash;
+}
+#else
+static uint64_t CodeHash(void) { return 0; }
 
 static int FindModule(struct dl_phdr_info* info, size_t size, void* data)
 {
@@ -112,6 +137,7 @@ static ModuleRange Module(void)
     }
     return sModule;
 }
+#endif
 
 static void FillHeader(StateHeader* h)
 {
@@ -129,6 +155,7 @@ static void FillHeader(StateHeader* h)
     h->ewramOffset = (uintptr_t)gPortEwram - m.lo;
     h->sectionOffset = (uintptr_t)__start_mf_state - m.lo;
     h->codeOffset = (uintptr_t)&Port_StateSave - m.lo;
+    h->codeHash = CodeHash();
     h->moduleBase = m.lo;
     h->romBase = (uintptr_t)rom;
     h->romSize = romSize;
@@ -168,8 +195,24 @@ static void Relocate(unsigned char* p, size_t size, const StateHeader* saved, co
     const uint64_t modDelta = now->moduleBase - saved->moduleBase;
     const uint64_t romDelta = now->romBase - saved->romBase;
 
-    if (sizeof(void*) != 8 || (modDelta == 0 && romDelta == 0))
+    if (modDelta == 0 && romDelta == 0)
         return;
+    if (sizeof(void*) == 4) {
+        // Only the 3DS, where the module never moves (see Check) and the
+        // ROM's copy shouldn't: 32 bits of graphics can look like an address,
+        // so only the variables, the ones that point into the ROM, are changed.
+        if (p != __start_mf_state)
+            return;
+        for (size_t off = 0; off + 4 <= size; off += 4) {
+            uint32_t v;
+            memcpy(&v, p + off, sizeof(v));
+            if (romLo == 0 || v < romLo || v > romHi)
+                continue;
+            v += (uint32_t)romDelta;
+            memcpy(p + off, &v, sizeof(v));
+        }
+        return;
+    }
     // Native structs keep pointers 8-byte aligned, but EWRAM/IWRAM buffers
     // hold structs at GBA offsets: look at every 4-byte boundary.
     for (size_t off = 0; off + 8 <= size; off += 4) {
@@ -186,24 +229,45 @@ static void Relocate(unsigned char* p, size_t size, const StateHeader* saved, co
     }
 }
 
+static PortStateResult Check(const uint8_t* buf, size_t size, StateHeader* saved, StateHeader* now)
+{
+    if (size < sizeof(*saved))
+        return PORT_STATE_BAD_FILE;
+    FillHeader(now);
+    memcpy(saved, buf, sizeof(*saved));
+    if (memcmp(saved->magic, STATE_MAGIC, sizeof(saved->magic)) != 0)
+        return PORT_STATE_BAD_FILE;
+
+    if (saved->version != now->version || saved->headerSize != now->headerSize ||
+        memcmp(saved->region, now->region, sizeof(now->region)) != 0 ||
+        saved->sectionSize != now->sectionSize || saved->moduleSize != now->moduleSize ||
+        saved->ewramOffset != now->ewramOffset || saved->sectionOffset != now->sectionOffset ||
+        (sizeof(void*) == 4 && saved->moduleBase != now->moduleBase) ||
+        saved->codeOffset != now->codeOffset || saved->codeHash != now->codeHash || saved->romSize != now->romSize)
+        return PORT_STATE_OTHER_BUILD;
+    return PORT_STATE_OK;
+}
+
+size_t Port_StateHeaderSize(void)
+{
+    return sizeof(StateHeader);
+}
+
+PortStateResult Port_StateCheck(const uint8_t* header, size_t size)
+{
+    StateHeader saved, now;
+    return Check(header, size, &saved, &now);
+}
+
 PortStateResult Port_StateLoad(const uint8_t* buf, size_t size)
 {
     Region regions[8];
     const size_t n = Regions(regions);
     StateHeader saved, now;
+    const PortStateResult result = Check(buf, size, &saved, &now);
 
-    if (size < sizeof(saved))
-        return PORT_STATE_BAD_FILE;
-    memcpy(&saved, buf, sizeof(saved));
-    if (memcmp(saved.magic, STATE_MAGIC, sizeof(saved.magic)) != 0 || saved.headerSize != sizeof(saved))
-        return PORT_STATE_BAD_FILE;
-
-    FillHeader(&now);
-    if (saved.version != now.version || memcmp(saved.region, now.region, sizeof(now.region)) != 0 ||
-        saved.sectionSize != now.sectionSize || saved.moduleSize != now.moduleSize ||
-        saved.ewramOffset != now.ewramOffset || saved.sectionOffset != now.sectionOffset ||
-        saved.codeOffset != now.codeOffset || saved.romSize != now.romSize)
-        return PORT_STATE_OTHER_BUILD;
+    if (result != PORT_STATE_OK)
+        return result;
     if (size != Port_StateSize())
         return PORT_STATE_BAD_FILE;
 
@@ -216,6 +280,7 @@ PortStateResult Port_StateLoad(const uint8_t* buf, size_t size)
 
     Port_SoundRebuildVoicegroups();
     Port_ExtrasReset();
+    Port_WideReset();
     return PORT_STATE_OK;
 }
 

@@ -94,6 +94,8 @@ const uint32_t* Port_PpuRenderFrame(int width);
 // other frames (menus, cutscenes) are drawn at 240 px, centered.
 void Port_WideSetWidth(int width);
 int Port_WideWidth(void);
+// After a save state was loaded: the next frame has nothing to do with the last.
+void Port_WideReset(void);
 // Renders this frame's picture; *width is its width (Port_WideWidth()).
 const uint32_t* Port_WideRenderFrame(int* width);
 #ifdef __3DS__
@@ -203,6 +205,9 @@ void Port_StateSave(uint8_t* buf);
 // Restores a state written by Port_StateSave, possibly in another run of the
 // same build (native pointers are relocated). Only from Port_HostFrameBoundary().
 PortStateResult Port_StateLoad(const uint8_t* buf, size_t size);
+// Whether a state could be loaded, from its first Port_StateHeaderSize() bytes.
+size_t Port_StateHeaderSize(void);
+PortStateResult Port_StateCheck(const uint8_t* header, size_t size);
 const char* Port_StateResultText(PortStateResult result);
 
 void Port_Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));

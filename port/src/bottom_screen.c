@@ -49,8 +49,15 @@ enum {
     HIT_NEXT_AREA,
     HIT_MAP,
     HIT_BACK,
+    HIT_STATE_NEW,
+    HIT_STATE_CARD, // + card on the screen
+    HIT_STATE_LOAD = HIT_STATE_CARD + 3,
+    HIT_STATE_OVERWRITE,
+    HIT_STATE_DELETE,
     HIT_ROW, // + menu row
 };
+
+#define STATE_CARDS 3 // at once on the screen
 
 typedef struct View {
     bool title; // no game yet: only the menu works
@@ -69,6 +76,13 @@ typedef struct View {
     struct PortGameStatus s;
     unsigned short known[PORT_MAP_SIZE * PORT_MAP_SIZE], all[PORT_MAP_SIZE * PORT_MAP_SIZE];
     unsigned short text[256]; // the mission
+    int stateCount, stateFirst; // the list, and its first card on the screen
+    PortStateInfo cards[STATE_CARDS];
+    int stateOpen; // place in the list + 1 of the one shown in full, 0 = none
+    PortStateInfo state;
+    int stateArmed;  // HIT_STATE_* that waits for its second tap
+    unsigned shot;   // changes with the picture
+    bool hasShot;
 } View;
 
 static View sNow = { .title = true, .menu = MENU_ROOT, .zoom = 1 }, sShown;
@@ -79,6 +93,10 @@ static struct {
     uint64_t lastTap;
     int tapX, tapY;
 } sTouch;
+static const PortStateInfo* sStates;
+static PortStateAction sStateAction;
+static int sStateActionId;
+static uint16_t sShotNext[PORT_STATE_SHOT_W * PORT_STATE_SHOT_H], sShotShown[PORT_STATE_SHOT_W * PORT_STATE_SHOT_H];
 static bool sManual; // the map was moved: it stays until Samus walks to another cell
 static int sLastX, sLastY, sLastArea = -1;
 static bool sSettingsChanged;
@@ -737,7 +755,7 @@ static const char* const sMenuNames[MENU_COUNT] = { "ESTADOS SALVOS", "CONTROLES
 
 static bool MenuReady(int menu)
 {
-    return menu != MENU_STATES && menu != MENU_ITEMS;
+    return menu != MENU_ITEMS;
 }
 
 static const char* const sPictureNames[PORT_PICTURE_COUNT] = { "Tela inteira", "Normal", "Original 1:1" };
@@ -798,6 +816,119 @@ static void DrawRow(int i, const char* name, const char* value, bool active, boo
         Big(ROW_X + ROW_W - 8 - BigWidth(value), y + 3, value, RGB(248, 248, 248), DARK);
 }
 
+// ---- save states ---------------------------------------------------------------------------
+
+#define CARD_Y(i) (50 + (i) * 41)
+#define CARD_H 38
+#define SHOT_X 14
+#define SHOT_Y 18
+#define STATE_BUTTON_Y 142
+
+static const char* StateArea(int area)
+{
+    static const char* const names[] = { "MAIN DECK", "SECTOR 1", "SECTOR 2", "SECTOR 3", "SECTOR 4", "SECTOR 5", "SECTOR 6" };
+    return area >= 0 && area < 7 ? names[area] : "CENA";
+}
+
+// NULL: it can be loaded.
+static const char* StateProblem(const PortStateInfo* s)
+{
+    return s->state == PORT_STATE_WRITING ? "GRAVANDO" : s->state == PORT_STATE_FAILED ? "ERRO AO GRAVAR" :
+        s->state == PORT_STATE_OTHER_VERSION ? "OUTRA VERSAO" : NULL;
+}
+
+static void DrawStateList(const View* v)
+{
+    char text[40];
+
+    if (v->title)
+        Big(W / 2 - BigWidth("Entre no jogo para salvar") / 2, 26, "Entre no jogo para salvar", RGB(88, 136, 208), DARK);
+    else
+        PlateText(ROW_X, 21, ROW_W, 26, true, v->pressed == HIT_STATE_NEW, "+ NOVO");
+    if (v->stateCount == 0)
+        Big(W / 2 - BigWidth("Nenhum estado salvo") / 2, 98, "Nenhum estado salvo", CYAN, DARK);
+    for (int i = 0; i < STATE_CARDS && v->stateFirst + i < v->stateCount; i++) {
+        const PortStateInfo* s = &v->cards[i];
+        const int y = CARD_Y(i);
+        const char* problem = StateProblem(s);
+        Fill(ROW_X - 1, y - 1, ROW_W + 2, CARD_H + 2, PANEL_EDGE);
+        Fill(ROW_X, y, ROW_W, CARD_H, v->pressed == HIT_STATE_CARD + i ? RGB(168, 24, 88) : PANEL);
+        Fill(ROW_X, y, 8, CARD_H, problem ? RGB(16, 64, 112) : CYAN);
+        snprintf(text, sizeof(text), "%d", v->stateCount - v->stateFirst - i);
+        Big(ROW_X + 14, y + 3, text, RGB(248, 248, 248), DARK);
+        Big(ROW_X + 44, y + 3, StateArea(s->area), CYAN, DARK);
+        snprintf(text, sizeof(text), "E %d", s->energy);
+        Big(ROW_X + 142, y + 3, text, RGB(248, 224, 64), DARK);
+        snprintf(text, sizeof(text), "M %d", s->missiles);
+        Big(ROW_X + 200, y + 3, text, RGB(248, 128, 160), DARK);
+        snprintf(text, sizeof(text), "%d:%02d", s->hours, s->minutes);
+        Small(ROW_X + 14, y + 25, text, RGB(144, 184, 248));
+        if (problem)
+            snprintf(text, sizeof(text), "%s", problem);
+        else
+            snprintf(text, sizeof(text), "%02d/%02d/%04d %02d:%02d", s->day, s->month, s->year, s->clockHours, s->clockMinutes);
+        Small(ROW_X + 76, y + 25, text, problem ? RGB(248, 224, 64) : RGB(144, 184, 248));
+    }
+    if (v->stateCount > STATE_CARDS) {
+        const int track = CARD_Y(STATE_CARDS - 1) + CARD_H - CARD_Y(0);
+        const int h = MaxI(12, track * STATE_CARDS / v->stateCount);
+        Fill(ROW_X + ROW_W + 6, CARD_Y(0), 4, track, DARK);
+        Fill(ROW_X + ROW_W + 6, CARD_Y(0) + (track - h) * v->stateFirst / (v->stateCount - STATE_CARDS), 4, h, CYAN);
+    }
+}
+
+static void DrawStateDetail(const View* v)
+{
+    static const char* const names[] = { "CARREGAR", "SUBSTITUIR", "APAGAR" };
+    const PortStateInfo* s = &v->state;
+    const char* problem = StateProblem(s);
+    const int x = SHOT_X + PORT_STATE_SHOT_W + 9;
+    char text[40];
+
+    Fill(SHOT_X - 1, SHOT_Y - 1, PORT_STATE_SHOT_W + 2, PORT_STATE_SHOT_H + 2, PANEL_EDGE);
+    if (v->hasShot) {
+        for (int y = 0; y < PORT_STATE_SHOT_H; y++) {
+            for (int i = 0; i < PORT_STATE_SHOT_W; i++) {
+                const unsigned c = sShotShown[y * PORT_STATE_SHOT_W + i];
+                Dot(SHOT_X + i, SHOT_Y + y, RGB((c >> 11) * 255 / 31, (c >> 5 & 63) * 255 / 63, (c & 31) * 255 / 31));
+            }
+        }
+    } else {
+        Fill(SHOT_X, SHOT_Y, PORT_STATE_SHOT_W, PORT_STATE_SHOT_H, DARK);
+        Big(SHOT_X + (PORT_STATE_SHOT_W - BigWidth("Sem imagem")) / 2, SHOT_Y + 52, "Sem imagem", RGB(88, 136, 208), DARK);
+    }
+
+    Fill(x - 4, SHOT_Y - 1, W - 13 - (x - 4), PORT_STATE_SHOT_H + 2, PANEL_EDGE);
+    Fill(x - 3, SHOT_Y, W - 14 - (x - 3), PORT_STATE_SHOT_H, PANEL);
+    snprintf(text, sizeof(text), "%d", v->stateCount + 1 - v->stateOpen);
+    Big(x, SHOT_Y + 3, text, RGB(248, 248, 248), DARK);
+    Small(x, SHOT_Y + 24, StateArea(s->area), CYAN);
+    snprintf(text, sizeof(text), s->maxEnergy < 1000 ? "E %d/%d" : "E %d", s->energy, s->maxEnergy); // as much as fits
+    Small(x, SHOT_Y + 38, text, RGB(248, 224, 64));
+    snprintf(text, sizeof(text), "M %d/%d", s->missiles, s->maxMissiles);
+    Small(x, SHOT_Y + 50, text, RGB(248, 128, 160));
+    snprintf(text, sizeof(text), "B %d/%d", s->powerBombs, s->maxPowerBombs);
+    Small(x, SHOT_Y + 62, text, RGB(248, 128, 160));
+    snprintf(text, sizeof(text), "%d:%02d", s->hours, s->minutes);
+    Small(x, SHOT_Y + 76, text, RGB(144, 184, 248));
+    snprintf(text, sizeof(text), "%02d/%02d/%02d", s->day, s->month, s->year % 100);
+    Small(x, SHOT_Y + 92, text, RGB(144, 184, 248));
+    snprintf(text, sizeof(text), "%02d:%02d", s->clockHours, s->clockMinutes);
+    Small(x, SHOT_Y + 104, text, RGB(144, 184, 248));
+
+    for (int i = 0; i < 3; i++) {
+        const int hit = HIT_STATE_LOAD + i;
+        if (i == 0 && problem) {
+            Small(16, STATE_BUTTON_Y + 9, s->state == PORT_STATE_OTHER_VERSION ? "OUTRA VERSAO" : problem, RGB(248, 224, 64));
+            continue;
+        }
+        if (i == 1 && v->title)
+            continue; // nothing to save yet
+        PlateText(12 + i * 100, STATE_BUTTON_Y, 96, 26, v->stateArmed == hit, v->pressed == hit,
+                  v->stateArmed == hit ? "CONFIRMA?" : names[i]);
+    }
+}
+
 static void DrawMenu(View* v)
 {
     for (int y = 0; y < PANEL_H; y += 8) {
@@ -808,6 +939,15 @@ static void DrawMenu(View* v)
         for (int i = 0; i < MENU_COUNT; i++)
             DrawRow(i, sMenuNames[i], MenuReady(i) ? NULL : "em breve", MenuReady(i), v->pressed == HIT_ROW + i);
         DrawFrame(v, "MENU");
+        return;
+    }
+    if (v->menu == MENU_STATES) {
+        if (v->stateOpen)
+            DrawStateDetail(v);
+        else
+            DrawStateList(v);
+        PlateText(W / 2 - 50, 174, 100, 25, false, v->pressed == HIT_BACK, "VOLTAR");
+        DrawFrame(v, "ESTADOS SALVOS");
         return;
     }
     Row rows[MAX_ROWS];
@@ -843,6 +983,7 @@ bool Port_BottomSnapshot(void)
         v->page = v->title ? PAGE_SAMUS : PAGE_MAP;
         v->menu = MENU_ROOT;
         v->objective = false;
+        v->stateOpen = v->stateArmed = 0;
         v->armMissiles = v->armBombs = false;
     }
     if (v->title || v->dark) {
@@ -887,8 +1028,19 @@ bool Port_BottomSnapshot(void)
         v->text[n] = 0xFF00;
     }
 
+    memset(v->cards, 0, sizeof(v->cards));
+    if (v->menu == MENU_STATES) {
+        v->stateFirst = ClampI(v->stateFirst, 0, MaxI(0, v->stateCount - STATE_CARDS));
+        for (int i = 0; i < STATE_CARDS && v->stateFirst + i < v->stateCount; i++)
+            v->cards[i] = sStates[v->stateFirst + i];
+        if (v->stateOpen)
+            v->state = sStates[v->stateOpen - 1];
+    }
+
     if (!sFirst && memcmp(&sNow, &sShown, sizeof(sNow)) == 0)
         return false;
+    if (sNow.shot != sShown.shot)
+        memcpy(sShotShown, sShotNext, sizeof(sShotShown));
     sFirst = false;
     sShown = sNow;
     return true;
@@ -970,6 +1122,22 @@ static int HitTest(int x, int y)
             return HIT_OBJECTIVE;
         return HIT_MAP;
     }
+    if (v->page == PAGE_MENU && v->menu == MENU_STATES) {
+        if (y >= 172)
+            return HIT_BACK;
+        if (v->stateOpen) {
+            if (y < STATE_BUTTON_Y - 2)
+                return HIT_NONE;
+            const int hit = HIT_STATE_LOAD + ClampI((x - 10) / 100, 0, 2);
+            if ((hit == HIT_STATE_LOAD && StateProblem(&sStates[v->stateOpen - 1])) || (hit == HIT_STATE_OVERWRITE && v->title))
+                return HIT_NONE;
+            return hit;
+        }
+        if (y < CARD_Y(0) - 2)
+            return v->title ? HIT_NONE : HIT_STATE_NEW;
+        const int card = (y - CARD_Y(0) + 2) / 41;
+        return card < STATE_CARDS && v->stateFirst + card < v->stateCount ? HIT_STATE_CARD + card : HIT_NONE;
+    }
     if (v->page == PAGE_MENU) {
         Row rows[MAX_ROWS];
         const int n = v->menu == MENU_ROOT ? MENU_COUNT : MenuRows(v->menu, &gPortBottomSettings, rows);
@@ -1003,6 +1171,7 @@ static void SetPage(int page)
     sNow.page = page;
     sNow.menu = MENU_ROOT;
     sNow.objective = false;
+    sNow.stateOpen = sNow.stateArmed = 0;
 }
 
 static void ChangeSetting(int row, int step)
@@ -1015,10 +1184,49 @@ static void ChangeSetting(int row, int step)
     sSettingsChanged = true;
 }
 
+static void AskState(PortStateAction action)
+{
+    sStateAction = action;
+    sStateActionId = sNow.stateOpen ? sStates[sNow.stateOpen - 1].id : 0;
+}
+
+static void TapState(int hit)
+{
+    View* v = &sNow;
+
+    if (hit == HIT_STATE_NEW) {
+        AskState(PORT_STATE_ACTION_NEW);
+        v->stateFirst = 0;
+    } else if (hit < HIT_STATE_LOAD) {
+        v->stateOpen = v->stateFirst + hit - HIT_STATE_CARD + 1;
+        v->state = sStates[v->stateOpen - 1];
+        v->hasShot = false;
+        AskState(PORT_STATE_ACTION_OPEN);
+    } else if (v->stateArmed != hit) {
+        v->stateArmed = hit; // each one loses something: it takes two taps
+        return;
+    } else {
+        AskState(hit == HIT_STATE_LOAD ? PORT_STATE_ACTION_LOAD :
+                 hit == HIT_STATE_OVERWRITE ? PORT_STATE_ACTION_OVERWRITE : PORT_STATE_ACTION_DELETE);
+        if (hit != HIT_STATE_LOAD)
+            v->stateOpen = 0;
+    }
+    v->stateArmed = 0;
+}
+
 static void Tap(int hit, int x, int y)
 {
     View* v = &sNow;
 
+    if (hit >= HIT_STATE_NEW && hit < HIT_ROW) {
+        TapState(hit);
+        return;
+    }
+    v->stateArmed = 0;
+    if (hit == HIT_BACK && v->menu == MENU_STATES && v->stateOpen) {
+        v->stateOpen = 0;
+        return;
+    }
     if (hit >= HIT_TAB && hit < HIT_TAB + 3) {
         SetPage(hit - HIT_TAB);
     } else if (hit >= HIT_ROW) {
@@ -1087,6 +1295,18 @@ void Port_BottomTouch(bool held, int x, int y)
                 sManual = true;
             }
         }
+        if (sNow.page == PAGE_MENU && sNow.menu == MENU_STATES && !sNow.stateOpen && sTouch.startY < 172) {
+            // The list moves a card at a time.
+            if (abs(y - sTouch.startY) > 20) {
+                sTouch.dragging = true;
+                sNow.pressed = HIT_NONE;
+            }
+            if (sTouch.dragging) {
+                const int step = (sTouch.startY - y) / 41;
+                sNow.stateFirst = ClampI(sNow.stateFirst + step, 0, MaxI(0, sNow.stateCount - STATE_CARDS));
+                sTouch.startY -= step * 41;
+            }
+        }
         sTouch.lastX = x;
         sTouch.lastY = y;
     } else if (sTouch.held) {
@@ -1115,6 +1335,45 @@ void Port_BottomKeys(uint16_t down, uint16_t held)
         sNow.zoom = 3 - sNow.zoom;
     if (down & PORT_KEY_B)
         sManual = false;
+}
+
+PortStateAction Port_BottomStateAction(int* id)
+{
+    const PortStateAction action = sStateAction;
+
+    sStateAction = PORT_STATE_ACTION_NONE;
+    *id = sStateActionId;
+    return action;
+}
+
+void Port_BottomSetStates(const PortStateInfo* list, int count)
+{
+    // The one shown in full stays, wherever it is now.
+    const int id = sNow.stateOpen ? sNow.state.id : 0;
+
+    sStates = list;
+    sNow.stateCount = count;
+    if (!sNow.stateOpen)
+        return;
+    sNow.stateOpen = 0;
+    for (int i = 0; i < count; i++) {
+        if (list[i].id == id)
+            sNow.stateOpen = i + 1;
+    }
+}
+
+void Port_BottomSetStateShot(const uint16_t* pixels)
+{
+    sNow.hasShot = pixels != NULL;
+    if (pixels)
+        memcpy(sShotNext, pixels, sizeof(sShotNext));
+    sNow.shot++;
+}
+
+void Port_BottomStateLoaded(void)
+{
+    SetPage(PAGE_MAP);
+    sNow.armMissiles = sNow.armBombs = false;
 }
 
 void Port_BottomSetPaused(bool paused) { sNow.paused = paused; }

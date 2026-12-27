@@ -16,6 +16,7 @@
 #include <time.h>
 
 #include "bottom_screen.h"
+#include "states.h"
 #include "port.h"
 #include "../gpu/port_gpu_platform.h"
 #include "../../../port/ppu/include/cpu/mode1.h"
@@ -1060,9 +1061,12 @@ void Port_HostFrameBoundary(void)
     const u64 start = svcGetSystemTick();
     bool first = true;
 
+    if (States_Update(false))
+        sPauseWanted = false;
     if (!sPauseWanted)
         return;
     sPauseWanted = false;
+    States_KeepPicture();
     Port_BottomSetPaused(true);
     for (;;) {
         if (!aptMainLoop()) {
@@ -1076,6 +1080,8 @@ void Port_HostFrameBoundary(void)
         ReadTouch();
         Port_BottomKeys(MapKeys(hidKeysDown()), MapKeys(hidKeysHeld()));
         sTouching |= (hidKeysHeld() & ~KEY_TOUCH) != 0; // redraw as often as for a finger
+        if (States_Update(true))
+            break; // on with the game that was loaded
         BottomUpdate();
         DrawPaused(first);
         first = false;
@@ -1140,6 +1146,11 @@ void Port_HostRumble(float low, float high, float pulse, int pulseMs)
 
 // ---- files -------------------------------------------------------------------
 
+// Taken before anything else, so that the ROM is at the same address every
+// time: the save states have pointers into it (port/src/savestate.c).
+#define ROM_ROOM (8 * 1024 * 1024)
+static uint8_t* sRomRoom;
+
 static uint8_t* ReadRom(const char* path, size_t* size)
 {
     uint8_t* data = NULL;
@@ -1151,8 +1162,12 @@ static uint8_t* ReadRom(const char* path, size_t* size)
     fseek(f, 0, SEEK_END);
     len = ftell(f);
     fseek(f, 0, SEEK_SET);
-    if (len > 0 && len <= 32 * 1024 * 1024)
+    if (len == ROM_ROOM && sRomRoom) {
+        data = sRomRoom;
+        sRomRoom = NULL; // whoever has it frees it
+    } else if (len > 0 && len <= 32 * 1024 * 1024) {
         data = malloc((size_t)len);
+    }
     if (data && fread(data, 1, (size_t)len, f) != (size_t)len) {
         free(data);
         data = NULL;
@@ -1173,7 +1188,7 @@ uint8_t* Port_HostLoadRom(size_t* size, const char* error)
         for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
             uint8_t* rom = ReadRom(paths[i], size);
             if (rom) {
-                Port_Log("ROM: %s", paths[i]);
+                Port_Log("ROM: %s, at %p", paths[i], (void*)rom);
                 return rom;
             }
         }
@@ -1191,6 +1206,9 @@ void Port_HostRomAccepted(const uint8_t* rom, size_t size)
 {
     (void)rom;
     (void)size;
+    free(sRomRoom);
+    sRomRoom = NULL;
+    States_Init(); // it compares the states with this ROM
     sDueTick = (double)svcGetSystemTick();
     sFrameStart = svcGetSystemTick();
     sPerf.since = sFrameStart;
@@ -1313,6 +1331,7 @@ void Port_HostWriteSave(const uint8_t* data, size_t size)
 bool Port_HostInit(const PortHostConfig* cfg)
 {
     (void)cfg;
+    sRomRoom = malloc(ROM_ROOM);
     mkdir("sdmc:/3ds", 0777);
     mkdir(DATA_DIR, 0777);
     sLog = fopen(LOG_PATH, "w");
@@ -1365,6 +1384,7 @@ bool Port_HostInit(const PortHostConfig* cfg)
 
 void Port_HostShutdown(void)
 {
+    States_Exit();
     SaveExit();
     AudioExit();
     VideoExit();

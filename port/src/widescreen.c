@@ -66,6 +66,11 @@ int Port_WideWidth(void)
     return sWidth;
 }
 
+void Port_WideReset(void)
+{
+    sOrigin = -1;
+}
+
 int Port_WideExtra(void)
 {
     return (sWidth - GBA_SCREEN_WIDTH) / 2;
