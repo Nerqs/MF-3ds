@@ -69,6 +69,40 @@ void Port_Log(const char* fmt, ...)
     fflush(sLog);
 }
 
+// Lines the bottom screen's thread writes: the SD card takes longer than a frame.
+static char sLater[4096];
+static size_t sLaterLen;
+static volatile bool sLaterReady; // the thread's until it clears it
+
+static void LogLater(const char* fmt, ...)
+{
+    va_list ap;
+
+    if (sLaterReady || sLaterLen + 2 >= sizeof(sLater))
+        return;
+    va_start(ap, fmt);
+    const int n = vsnprintf(sLater + sLaterLen, sizeof(sLater) - sLaterLen - 1, fmt, ap);
+    va_end(ap);
+    if (n < 0 || sLaterLen + (size_t)n + 2 >= sizeof(sLater))
+        return;
+    sLaterLen += (size_t)n;
+    sLater[sLaterLen++] = '\n';
+}
+
+static void WriteLater(void)
+{
+    if (!sLaterReady)
+        return;
+    __dmb();
+    if (sLog) {
+        fwrite(sLater, 1, sLaterLen, sLog);
+        fflush(sLog);
+    }
+    sLaterLen = 0;
+    __dmb();
+    sLaterReady = false;
+}
+
 // Text on the bottom screen until START (the GPU must not be in use).
 static void ShowMessage(const char* text)
 {
@@ -343,12 +377,21 @@ static u64 sFrameStart;   // when this frame's work began
 static double sDueTick;   // when it should be on screen
 static int sSkipped;
 static bool sSkipNext;
+// Old 3DS: a finished picture waits for the next refresh before the GPU draws it,
+// and is on the screen the refresh after. A picture that takes the CPU a little
+// longer than a frame still gets there on time; drawn at once, a heavy one missed
+// the refresh and the scrolling stuttered. It costs one frame of delay.
+static bool sHold;
+#define HOLD_SLACK (REFRESH_TICKS * 0.6) // the rest is for the GPU
 static int sMode = PORT_SCREEN2_MAP;
+
+static Thread sBottomThread;
 
 static struct {
     u32 frames, pictures;
     u64 work, workMax, since;
-    u64 gpuWait, submit, late; // GPU still busy, uploads + draw, frames started late
+    u64 gpuWait, submit, late; // GPU still busy, uploads + draw, pictures given up
+    u64 slack; // frames that ended late without being seen (sHold)
     u64 part[PORT_PERF_COUNT];
     float gpuDraw; // ms
 } sPerf;
@@ -407,6 +450,15 @@ static void BeginFrame(void)
     C3D_FrameBegin(0);
     sFrameBegun = true;
     sPerf.gpuWait += svcGetSystemTick() - t0;
+}
+
+// Hands the picture to the GPU.
+static void EndFrame(void)
+{
+    if (!sFrameBegun)
+        return;
+    sFrameBegun = false;
+    C3D_FrameEnd(0);
 }
 
 // The scroll register at `offset` on every line, or NULL if it never changes.
@@ -580,22 +632,22 @@ static void PerfFrame(u64 work, u64 submit, bool picture)
         return;
     const u64 now = svcGetSystemTick();
     const double ms = 1000.0 / SYSCLOCK_ARM11;
-    Port_Log("perf: %.1f game fps, %.1f pictures/s, cpu %.2f ms avg %.2f max, gpu wait %.2f, submit %.2f, late %lu, gpu drawing %.2f, underruns %lu dropped %lu, linear free %lu KiB",
+    LogLater("perf: %.1f game fps, %.1f pictures/s, cpu %.2f ms avg %.2f max, gpu wait %.2f, submit %.2f, late %lu (%lu within the slack), gpu drawing %.2f, underruns %lu dropped %lu, linear free %lu KiB",
              sPerf.frames * 1000.0 / ((double)(now - sPerf.since) * ms),
              sPerf.pictures * 1000.0 / ((double)(now - sPerf.since) * ms), (double)sPerf.work * ms / sPerf.frames,
              (double)sPerf.workMax * ms,
              (double)sPerf.gpuWait * ms / (sPerf.pictures ? sPerf.pictures : 1),
-             (double)sPerf.submit * ms / (sPerf.pictures ? sPerf.pictures : 1), (unsigned long)sPerf.late,
+             (double)sPerf.submit * ms / (sPerf.pictures ? sPerf.pictures : 1), (unsigned long)sPerf.late, (unsigned long)sPerf.slack,
              (double)sPerf.gpuDraw / (sPerf.pictures ? sPerf.pictures : 1), (unsigned long)sUnderruns, (unsigned long)sDropped,
              (unsigned long)(linearSpaceFree() / 1024));
-    Port_Log("      game %.2f ms/frame, picture %.2f ms/picture (%lu GPU at %.2f, %lu CPU), sound %.2f ms/frame",
+    LogLater("      game %.2f ms/frame, picture %.2f ms/picture (%lu GPU at %.2f, %lu CPU), sound %.2f ms/frame",
              (double)sPerf.part[PORT_PERF_GAME] * ms / sPerf.frames,
              (double)sPerf.part[PORT_PERF_PICTURE] * ms / (sPerf.pictures ? sPerf.pictures : 1),
              (unsigned long)sGpuPictures, (double)sGpuCollect * ms / (sGpuPictures ? sGpuPictures : 1),
              (unsigned long)sCpuPictures,
              (double)sPerf.part[PORT_PERF_SOUND] * ms / sPerf.frames);
     for (int i = 0; i < SLOW_FRAMES; i++) {
-        Port_Log("      slow frame %llu, room %d:%d: %.1f ms (game %.1f, picture %.1f %c, sound %.1f, submit %.1f; bg %.1f, obj %.1f, maps %.1f, %u tiles, %u cells)", sSlow[i].frame,
+        LogLater("      slow frame %llu, room %d:%d: %.1f ms (game %.1f, picture %.1f %c, sound %.1f, submit %.1f; bg %.1f, obj %.1f, maps %.1f, %u tiles, %u cells)", sSlow[i].frame,
                  sSlow[i].area, sSlow[i].room, (double)(sSlow[i].work + sSlow[i].submit) * ms, (double)sSlow[i].part[PORT_PERF_GAME] * ms,
                  (double)sSlow[i].part[PORT_PERF_PICTURE] * ms, sSlow[i].picture,
                  (double)sSlow[i].part[PORT_PERF_SOUND] * ms, (double)sSlow[i].submit * ms,
@@ -603,6 +655,10 @@ static void PerfFrame(u64 work, u64 submit, bool picture)
                  (double)sSlow[i].phase[PERF_PHASE_DRAW_MAPS] * ms, sSlow[i].count[PERF_COUNT_TILE_DECODES],
                  sSlow[i].count[PERF_COUNT_TILE_POSITIONS]);
     }
+    __dmb();
+    sLaterReady = true;
+    if (!sBottomThread)
+        WriteLater();
     memset(sSlow, 0, sizeof(sSlow));
     memset(&sPerf, 0, sizeof(sPerf));
     sGpuPictures = sCpuPictures = 0;
@@ -701,7 +757,6 @@ static void ReadDevEnvironment(void)
 // The bottom screen is drawn by the CPU, a few times per second. It takes an Old
 // 3DS longer than a frame has left, so a thread that only runs while the game
 // waits for the screen or the GPU does it, over as many frames as it needs.
-static Thread sBottomThread;
 static LightEvent sBottomEvent;
 static volatile bool sBottomBusy, sBottomDone, sBottomQuit;
 
@@ -712,6 +767,7 @@ static void BottomThread(void* arg)
         LightEvent_Wait(&sBottomEvent);
         if (sBottomQuit)
             return;
+        WriteLater();
         Port_SecondScreenRender((uint32_t*)sBottomPixels[sBottomIndex ^ 1], BOTTOM_W, BOTTOM_H, sMode);
         __dmb();
         sBottomDone = true;
@@ -739,6 +795,7 @@ static void BottomExit(void)
     threadJoin(sBottomThread, U64_MAX);
     threadFree(sBottomThread);
     sBottomThread = NULL;
+    WriteLater();
 }
 
 bool Port_HostPresent(const uint32_t* abgr, int width, int height)
@@ -786,8 +843,8 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
         if (sBottomDirty)
             DrawImage(sBottom, &sBottomTex, BOTTOM_W, BOTTOM_H, 0, 0, 320, 240);
         sBottomDirty = false;
-        sFrameBegun = false;
-        C3D_FrameEnd(0);
+        if (!sHold)
+            EndFrame();
         sPerf.gpuDraw += C3D_GetDrawingTime(); // of the previous picture
         submit = svcGetSystemTick() - t1;
         sPerf.submit += submit;
@@ -819,6 +876,11 @@ void Port_HostWaitFrame(void)
         sDueTick = (double)now;
         sSkipNext = false;
         sSkipped = 0;
+    } else if (sHold && (double)now < sDueTick + HOLD_SLACK) {
+        // The GPU still has time before the refresh the picture is meant for.
+        sPerf.slack++;
+        sSkipNext = false;
+        sSkipped = 0;
     } else if (sSkipped < MAX_SKIPPED) {
         sPerf.late++;
         // Late: catch up by not drawing the next picture.
@@ -831,6 +893,7 @@ void Port_HostWaitFrame(void)
         sDueTick = (double)now;
     }
     sFrameStart = sPartStart = svcGetSystemTick();
+    EndFrame();
 }
 
 void Port_HostFrameBoundary(void)
@@ -1012,6 +1075,9 @@ bool Port_HostInit(const PortHostConfig* cfg)
     sNew3DS = false; // behave like an Old 3DS: 268 MHz, no extra core
 #endif
     osSetSpeedupEnable(sNew3DS);
+#ifndef PORT_DEV_COMPARE // reads back what the GPU just drew
+    sHold = !sNew3DS;
+#endif
     // Part of core 1, normally the system's (30%: more starves its services).
     if (R_SUCCEEDED(APT_SetAppCpuTimeLimit(30))) {
         u32 limit = 0;
