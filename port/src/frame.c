@@ -191,6 +191,14 @@ void Port_RunFrame(void)
     }
 
     // 2. Draw the frame. PreLine() replays scanline 0..159 events.
+#ifdef __3DS__
+    if (Port_HostSkipPicture()) {
+        for (int line = 0; line < GBA_SCREEN_HEIGHT; line++)
+            PreLine(line);
+        frame = NULL; // nothing new to show
+        width = GBA_SCREEN_WIDTH;
+    } else
+#endif
     frame = Port_WideRenderFrame(&width);
 
     // 3. Sound.

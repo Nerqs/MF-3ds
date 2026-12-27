@@ -45,6 +45,7 @@ void Port_FlushSave(void)
     sSramDirty = false;
 }
 
+#ifndef __3DS__ // platform/3ds/source/main_3ds.c has its own
 void Port_Log(const char* fmt, ...)
 {
     va_list ap;
@@ -72,6 +73,7 @@ _Noreturn void Port_Fatal(const char* fmt, ...)
     va_end(ap);
     abort();
 }
+#endif
 
 int Port_Main(int argc, char** argv)
 {
@@ -93,6 +95,9 @@ int Port_Main(int argc, char** argv)
             PortRomStatus status = Port_LoadRom(rom, size);
             if (status == PORT_ROM_OK)
                 Port_HostRomAccepted(rom, size);
+#ifdef __3DS__
+            if (status != PORT_ROM_OK) // else kept by Port_LoadRom
+#endif
             free(rom);
             if (status == PORT_ROM_OK)
                 break;

@@ -64,6 +64,13 @@ def main():
         "// The GBA's EWRAM and IWRAM as two host buffers, with every variable that",
         "// linker.ld places by address defined at the same offset inside them.",
         "",
+        "// Native pointer size (the 3DS is a 32-bit host).",
+        "#if __SIZEOF_POINTER__ == 8",
+        '#define PORT_ASM_PTR ".quad"',
+        "#else",
+        '#define PORT_ASM_PTR ".long"',
+        "#endif",
+        "",
         "__asm__(",
         '    "\\t.section .bss.mf_gba_ram,\\"aw\\",%nobits\\n"',
     ]
@@ -95,7 +102,7 @@ def main():
         out += [
             f'    "\\t.globl {name}_PortPtr\\n"',
             f'    "{name}_PortPtr:\\n"',
-            f'    "\\t.quad {name}\\n"',
+            f'    "\\t" PORT_ASM_PTR " {name}\\n"',
         ]
     out += ['    "\\t.popsection\\n"']
     out += ['    "\\t.previous\\n"', ");", ""]

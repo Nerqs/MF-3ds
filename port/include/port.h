@@ -76,7 +76,11 @@ void Port_DmaOnHBlank(void); // run HBlank-timed channels (one scanline)
 void Port_DmaOnVBlank(void); // run VBlank-timed channels
 
 // Sound: plays one frame of DirectSound + PSG output (port/src/apu.c).
+#ifdef __3DS__
+#define PORT_AUDIO_RATE 32728 // the 3DS DSP's own rate
+#else
 #define PORT_AUDIO_RATE 48000
+#endif
 void Port_ApuReset(void);
 void Port_ApuRunFrame(void);
 
@@ -114,6 +118,11 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height);
 uint16_t Port_HostPollKeys(void);
 // One frame of sound: interleaved stereo, PORT_AUDIO_RATE Hz.
 void Port_HostQueueAudio(const int16_t* samples, int frames);
+#ifdef __3DS__
+// True when this frame's picture should not be drawn (the console is running
+// late): the game, its raster effects and the sound still run in full.
+bool Port_HostSkipPicture(void);
+#endif
 // Block until the next 1/59.73 s tick (no-op when running unthrottled).
 void Port_HostWaitFrame(void);
 // The player's ROM. Returns a malloc'd copy of the whole file, or NULL if

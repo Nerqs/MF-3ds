@@ -225,10 +225,14 @@ PortRomStatus Port_LoadRom(const uint8_t* rom, size_t size)
 
     // The sound engine plays the ROM's track scripts and samples in place.
     free(sRom);
+#ifdef __3DS__
+    sRom = (uint8_t*)rom; // keep the host's buffer (main.c doesn't free it): memory is scarce
+#else
     sRom = malloc(size);
     if (!sRom)
         Port_Fatal("out of memory (ROM copy)");
     memcpy(sRom, rom, size);
+#endif
     sRomSize = size;
     IndexAssets();
     Port_SoundInit(sRom, (unsigned int)size);
