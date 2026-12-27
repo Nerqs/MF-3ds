@@ -5,6 +5,7 @@
 // player's ROM: the metal frame (stretched from 240x160), the map tiles, the
 // status page's Samus and numbers, and the two fonts.
 #include "bottom_screen.h"
+#include "port_language.h"
 #include "bottom_art.h"
 #include "port.h"
 
@@ -782,6 +783,7 @@ static int MenuRows(int menu, PortBottomSettings* set, Row* rows)
         break;
     case MENU_GAME:
         ROW("SPOILERS (mapa todo)", &set->spoilers, 2, set->spoilers ? "Sim" : "Não");
+        ROW("Idioma", &set->language, PORT_LANGUAGE_COUNT, set->language == PORT_LANGUAGE_PT_BR ? "Português" : "English");
         break;
     case MENU_SCREEN:
         ROW("Imagem", &set->picture, PORT_PICTURE_COUNT, "%s", sPictureNames[set->picture]);

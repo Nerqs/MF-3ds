@@ -18,6 +18,7 @@
 #include "bottom_screen.h"
 #include "states.h"
 #include "port.h"
+#include "port_language.h"
 #include "../gpu/port_gpu_platform.h"
 #include "../../../port/ppu/include/cpu/mode1.h"
 #include "../gpu/port_gpu_renderer.h"
@@ -791,8 +792,21 @@ static const struct {
     { "volume", &gPortBottomSettings.volume, 10 },
     { "swap_buttons", &gPortBottomSettings.swapButtons, 1 },
     { "arm_toggle", &gPortBottomSettings.armToggle, 1 },
+    { "language", &gPortBottomSettings.language, PORT_LANGUAGE_COUNT - 1 },
 };
 #define SETTINGS_COUNT (sizeof(sSettings) / sizeof(sSettings[0]))
+
+// Until the player chooses one, the game's language is the console's.
+static int SystemLanguage(void)
+{
+    u8 language = CFG_LANGUAGE_EN;
+
+    if (R_SUCCEEDED(cfguInit())) {
+        CFGU_GetSystemLanguage(&language);
+        cfguExit();
+    }
+    return language == CFG_LANGUAGE_PT ? PORT_LANGUAGE_PT_BR : PORT_LANGUAGE_ENGLISH;
+}
 
 static void ReadSettings(void)
 {
@@ -800,6 +814,7 @@ static void ReadSettings(void)
     int value;
     FILE* f = fopen(SETTINGS_PATH, "r");
 
+    gPortBottomSettings.language = SystemLanguage();
     while (f && fgets(line, sizeof(line), f)) {
         if (sscanf(line, "%31[a-z_] = %d", name, &value) != 2)
             continue;
