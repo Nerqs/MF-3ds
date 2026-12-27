@@ -134,6 +134,9 @@ enum {
 
 #define PORT_MAP_SIZE 32
 
+enum { PORT_TANK_ENERGY, PORT_TANK_MISSILE, PORT_TANK_POWER_BOMB, PORT_TANK_KINDS };
+#define PORT_TANK_AREAS 7
+
 struct PortGameStatus {
     int playing;  /* in a room (not a menu, cutscene, demo...): events are valid */
     int paused;   /* pause screen (the map and equipment are still valid) */
@@ -148,6 +151,8 @@ struct PortGameStatus {
     int title;         /* title screen (with its demo) and file select */
     int ball;          /* Samus is a ball: the arm button is for power bombs */
     int securityLevel; /* doors open up to this level, 0-4 */
+    /* Tanks taken and in all, by area and kind (energy, missiles, power bombs). */
+    unsigned char tanks[PORT_TANK_AREAS][PORT_TANK_KINDS], tanksAll[PORT_TANK_AREAS][PORT_TANK_KINDS];
 
     unsigned int events; /* PORT_EVENT_* */
     int damage;          /* energy lost this frame */

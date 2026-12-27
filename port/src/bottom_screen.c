@@ -758,11 +758,6 @@ typedef struct Row {
 
 static const char* const sMenuNames[MENU_COUNT] = { "ESTADOS SALVOS", "CONTROLES", "JOGO", "TELA", "SOM", "ITENS", "GERAL" };
 
-static bool MenuReady(int menu)
-{
-    return menu != MENU_ITEMS;
-}
-
 static const char* const sPictureNames[PORT_PICTURE_COUNT] = { "Tela inteira", "Normal", "Original 1:1" };
 
 static int MenuRows(int menu, PortBottomSettings* set, Row* rows)
@@ -934,6 +929,53 @@ static void DrawStateDetail(const View* v)
     }
 }
 
+// ---- tanks, area by area --------------------------------------------------------------------
+
+static void TankCount(int x, int y, int got, int all, uint32_t ink)
+{
+    char text[12];
+
+    snprintf(text, sizeof(text), "%d/%d", got, all);
+    Big(x - BigWidth(text) / 2, y, text, got >= all ? RGB(24, 248, 128) : ink, DARK);
+}
+
+static void DrawTanks(const View* v)
+{
+    static const char* const names[PORT_TANK_AREAS + 1] = { "MAIN DECK", "SECTOR 1", "SECTOR 2", "SECTOR 3", "SECTOR 4",
+                                                            "SECTOR 5", "SECTOR 6", "TOTAL" };
+    static const char* const heads[] = { "ENERGIA", "MISSIL", "BOMBA", "TOTAL" };
+    static const int columns[] = { 124, 184, 236, 282 };
+    static const uint32_t inks[] = { RGB(248, 224, 64), RGB(248, 128, 160), RGB(144, 184, 248), RGB(248, 248, 248) };
+    int got[PORT_TANK_KINDS + 1] = { 0 }, all[PORT_TANK_KINDS + 1] = { 0 };
+
+    if (v->s.area < 0) {
+        Big(W / 2 - BigWidth("Entre no jogo para ver os itens") / 2, 90, "Entre no jogo para ver os itens", CYAN, DARK);
+        return;
+    }
+    Fill(13, 19, 294, 151, PANEL_EDGE);
+    Fill(14, 20, 292, 149, PANEL);
+    Fill(14, 20, 292, 14, NAVY);
+    for (int k = 0; k <= PORT_TANK_KINDS; k++)
+        Small(columns[k] - (int)strlen(heads[k]) * 4, 23, heads[k], inks[k]);
+    for (int a = 0; a <= PORT_TANK_AREAS; a++) {
+        const int y = 36 + a * 16 + (a == PORT_TANK_AREAS ? 3 : 0);
+        int sumGot = 0, sumAll = 0;
+        if (a == PORT_TANK_AREAS)
+            Fill(18, y - 2, 284, 1, CYAN);
+        else if (a == v->s.area)
+            Fill(14, y - 1, 292, 16, RGB(168, 24, 88)); // where Samus is
+        Big(22, y, names[a], CYAN, DARK);
+        for (int k = 0; k < PORT_TANK_KINDS; k++) {
+            const int g = a < PORT_TANK_AREAS ? v->s.tanks[a][k] : got[k], n = a < PORT_TANK_AREAS ? v->s.tanksAll[a][k] : all[k];
+            TankCount(columns[k], y, g, n, inks[k]);
+            sumGot += g, sumAll += n;
+            if (a < PORT_TANK_AREAS)
+                got[k] += g, all[k] += n;
+        }
+        TankCount(columns[PORT_TANK_KINDS], y, sumGot, sumAll, inks[PORT_TANK_KINDS]);
+    }
+}
+
 static void DrawMenu(View* v)
 {
     for (int y = 0; y < PANEL_H; y += 8) {
@@ -942,7 +984,7 @@ static void DrawMenu(View* v)
     }
     if (v->menu == MENU_ROOT) {
         for (int i = 0; i < MENU_COUNT; i++)
-            DrawRow(i, sMenuNames[i], MenuReady(i) ? NULL : "em breve", MenuReady(i), v->pressed == HIT_ROW + i);
+            DrawRow(i, sMenuNames[i], NULL, true, v->pressed == HIT_ROW + i);
         DrawFrame(v, "MENU");
         return;
     }
@@ -953,6 +995,12 @@ static void DrawMenu(View* v)
             DrawStateList(v);
         PlateText(W / 2 - 50, 174, 100, 25, false, v->pressed == HIT_BACK, "VOLTAR");
         DrawFrame(v, "ESTADOS SALVOS");
+        return;
+    }
+    if (v->menu == MENU_ITEMS) {
+        DrawTanks(v);
+        PlateText(W / 2 - 50, 174, 100, 25, false, v->pressed == HIT_BACK, "VOLTAR");
+        DrawFrame(v, "ITENS");
         return;
     }
     Row rows[MAX_ROWS];
@@ -1237,8 +1285,7 @@ static void Tap(int hit, int x, int y)
     } else if (hit >= HIT_ROW) {
         const int row = hit - HIT_ROW;
         if (v->menu == MENU_ROOT) {
-            if (MenuReady(row))
-                v->menu = row;
+            v->menu = row;
         } else {
             // The right half goes up, the left half down.
             ChangeSetting(row, x < W / 2 ? -1 : 1);

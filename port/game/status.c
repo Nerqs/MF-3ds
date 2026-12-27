@@ -12,14 +12,18 @@
 #include "globals.h"
 #include "macros.h"
 
+#include "data/event_data.h"
 #include "data/menus/pause_screen_map_data.h"
 #include "pause_screen.h"
 
+#include "constants/clipdata.h"
 #include "constants/connection.h"
+#include "constants/event.h"
 #include "constants/minimap.h"
 #include "constants/projectile.h"
 #include "constants/samus.h"
 
+#include "structs/bg_clip.h"
 #include "structs/connection.h"
 #include "structs/demo.h"
 #include "structs/in_game_timer.h"
@@ -139,6 +143,33 @@ static void MapBounds(struct PortGameStatus* pStatus)
     }
 }
 
+// The counts of the pause screen (PauseScreenMapCountTanks), for every area.
+static void CountTanks(struct PortGameStatus* pStatus)
+{
+    s32 area;
+    s32 i;
+    s32 count;
+    const u8* pTank;
+
+    for (area = 0; area < PORT_TANK_AREAS; area++) {
+        pStatus->tanksAll[area][PORT_TANK_ENERGY] = sNumberOfTanksPerArea[area][TANK_NUM_ENERGY];
+        pStatus->tanksAll[area][PORT_TANK_MISSILE] = sNumberOfTanksPerArea[area][TANK_NUM_MISSILE];
+        pStatus->tanksAll[area][PORT_TANK_POWER_BOMB] = sNumberOfTanksPerArea[area][TANK_NUM_POWER_BOMB];
+
+        // The Main Deck has two slots.
+        count = MAX_AMOUNT_OF_COLLECTED_TANKS_PER_AREA * (area == AREA_MAIN_DECK ? 2 : 1);
+        pTank = gCollectedTanks[0] + (area == AREA_MAIN_DECK ? 0 : area + 1) * COLLECTED_TANKS_SIZE;
+        for (i = 0; i < count && pTank[0] != UCHAR_MAX; i++, pTank += COLLECTED_TANKS_INFO_SIZE) {
+            if (pTank[1] == TANK_TYPE_ENERGY)
+                pStatus->tanks[area][PORT_TANK_ENERGY]++;
+            else if (pTank[1] == TANK_TYPE_MISSILE)
+                pStatus->tanks[area][PORT_TANK_MISSILE]++;
+            else if (pTank[1] == TANK_TYPE_POWER_BOMB)
+                pStatus->tanks[area][PORT_TANK_POWER_BOMB]++;
+        }
+    }
+}
+
 static void Events(struct PortGameStatus* pStatus)
 {
     s32 i;
@@ -251,6 +282,7 @@ void Port_GameStatus(struct PortGameStatus* pStatus)
         pStatus->seconds = gInGameTimer.seconds;
         pStatus->ball = IsBallPose(gSamusData.pose);
         pStatus->securityLevel = gEquipment.securityHatchLevel == 0xFF ? 0 : gEquipment.securityHatchLevel;
+        CountTanks(pStatus);
     }
 
     // The minimap keeps the explored / downloaded rooms of the current area;
