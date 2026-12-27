@@ -104,6 +104,7 @@ void Port_WideNextFrame(void);
 // Column of the GBA screen in the wide frame and the columns that show room.
 // False: not a wide frame.
 bool Port_WidePlacement(int* origin, int* left, int* right);
+bool Port_WideStretched(void); // a scene, for the renderer to spread over the frame
 // Column of a sprite (OAM entry and its 9-bit x), from the GBA screen's.
 int Port_WideSpriteColumn(int slot, int x);
 // How a layer fills the sides past the GBA screen where its map has nothing

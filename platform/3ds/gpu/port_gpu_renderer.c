@@ -772,6 +772,7 @@ extern int Port_Config_Get3DSAspectRatio(void);
 extern int Port_Config_Get3DSDisplayStyle(void);
 extern bool Port_Config_GetHudOutside(void);
 extern bool Port_Config_GetGbaBezel(void);
+extern bool Port_WideStretched(void);
 extern double Port_PPU_3DS_CurrentFps(void);
 
 static inline C2D_DrawParams BuildDrawParams(const DrawItem* item, float screenBaseX, float screenBaseY, float eyeOffset, float scaleX, float scaleY, bool hudOutside) {
@@ -1170,6 +1171,10 @@ void Port_GpuRenderer_DrawFrame(void) {
         scaleY = 1.5f;
         screenBaseX = 20.0f;
         screenBaseY = 0.0f;
+        if (Port_WideStretched()) { /* Metroid Fusion: scenes, over the whole screen */
+            scaleX = 400.0f / 240.0f;
+            screenBaseX = 0.0f;
+        }
     }
 
     /* Where things start on screen. The world slides by the WIDE view's shift

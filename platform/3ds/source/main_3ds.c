@@ -929,7 +929,10 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
             if (Platform3DS_Scaled()) {
                 int origin, left, right;
                 const bool wide = Port_WidePlacement(&origin, &left, &right);
-                DrawImage(&sTopTex, 240, 160, wide ? origin * 1.5f - 1 : 20, 0, 360, 240);
+                if (Port_WideStretched())
+                    DrawImage(&sTopTex, 240, 160, 0, 0, 400, 240);
+                else
+                    DrawImage(&sTopTex, 240, 160, wide ? origin * 1.5f - 1 : 20, 0, 360, 240);
             } else {
                 DrawImage(&sTopTex, 240, 160, 80, 40, 240, 160);
             }

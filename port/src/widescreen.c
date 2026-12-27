@@ -18,7 +18,8 @@
 //
 // Frames outside the in-game loop (title, menus, map, cutscenes) are drawn at
 // 240 px and centered; on the 3DS the opening, the title and the file select
-// are wide too (SceneFrame).
+// are wide too (SceneFrame), and the rest, that have nothing past the GBA
+// screen, are drawn as wide as the frame (Port_WideStretched).
 #include "port.h"
 
 #include "../ppu/include/cpu/mode1.h"
@@ -27,7 +28,7 @@
 #ifdef __3DS__
 // include/globals.h
 extern short gMainGameMode;
-enum { GAME_MODE_TITLE = 0, GAME_MODE_FILE_SELECT_OR_INTRO = 7 };
+enum { GAME_MODE_TITLE = 0, GAME_MODE_IN_GAME = 1, GAME_MODE_FILE_SELECT_OR_INTRO = 7 };
 #endif
 
 static int sWidth = GBA_SCREEN_WIDTH;
@@ -280,6 +281,13 @@ void Port_WideNextFrame(void)
         sVisL = 0;
         sVisR = sWidth;
     }
+}
+
+// The story, the monologues, the talks with the computer, the endings: pictures
+// 240 columns wide in all their layers.
+bool Port_WideStretched(void)
+{
+    return !sPlaced && sWidth > GBA_SCREEN_WIDTH && gMainGameMode != GAME_MODE_IN_GAME;
 }
 
 int Port_WideLayerSides(int bg)

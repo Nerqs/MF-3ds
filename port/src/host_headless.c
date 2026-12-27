@@ -31,6 +31,7 @@ typedef struct Press {
 
 static uint64_t sMaxFrames = 600;
 static uint64_t sDumpEvery = 60;
+static bool sDumpMemory;
 static const char* sOutDir = "frames";
 static const char* sSavePath = "mf_headless.sav";
 static const char* sRomPath = "mf_us.gba";
@@ -89,6 +90,8 @@ bool Port_HostInit(const PortHostConfig* cfg)
         } else if (strcmp(a, "--out") == 0 && v) {
             sOutDir = v;
             i++;
+        } else if (strcmp(a, "--dump-memory") == 0) {
+            sDumpMemory = true;
         } else if (strcmp(a, "--rom") == 0 && v) {
             sRomPath = v;
             i++;
@@ -204,12 +207,31 @@ static void WritePpm(const uint32_t* abgr, int width, int height, uint64_t frame
     fclose(f);
 }
 
+// I/O, palettes, video memory and sprites, for tools that draw them their own way.
+static void WriteMemory(uint64_t frame)
+{
+    char path[512];
+    FILE* f;
+
+    snprintf(path, sizeof(path), "%s/memory_%06llu.bin", sOutDir, (unsigned long long)frame);
+    f = fopen(path, "wb");
+    if (!f)
+        return;
+    fwrite(gPortIo, 1, sizeof(gPortIo), f);
+    fwrite(gPortPalram, 1, sizeof(gPortPalram), f);
+    fwrite(gPortVram, 1, sizeof(gPortVram), f);
+    fwrite(gPortOam, 1, sizeof(gPortOam), f);
+    fclose(f);
+}
+
 bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 {
     const uint64_t frame = Port_FrameCount();
 
     if (sDumpEvery != 0 && frame % sDumpEvery == 0) {
         WritePpm(abgr, width, height, frame, "frame");
+        if (sDumpMemory)
+            WriteMemory(frame);
         if (sTouchScreen) {
             static uint32_t touch[PORT_BOTTOM_W * PORT_BOTTOM_H];
             Port_BottomSnapshot();
