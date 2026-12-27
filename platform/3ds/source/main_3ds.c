@@ -1218,7 +1218,7 @@ void Port_HostLoadSave(uint8_t* data, size_t size)
     Port_Log("no save yet");
 }
 
-void Port_HostWriteSave(const uint8_t* data, size_t size)
+static void WriteSaveFile(const uint8_t* data, size_t size)
 {
     // Write a new file, then swap: a power cut never leaves half a save.
     FILE* f = fopen(SAVE_PATH ".new", "wb");
@@ -1239,7 +1239,73 @@ void Port_HostWriteSave(const uint8_t* data, size_t size)
     if (rename(SAVE_PATH ".new", SAVE_PATH) != 0)
         Port_Log("can't replace the save");
     else
-        Port_Log("saved at frame %llu", (unsigned long long)Port_FrameCount());
+        Port_Log("saved, frame %llu", (unsigned long long)Port_FrameCount());
+}
+
+// The SD card can take seconds (3.5 were seen on a console), so another thread
+// writes the file and the game goes on. The newest save wins.
+static u8 sSaveNext[0x10000], sSaveWriting[0x10000];
+static bool sSaveWaiting, sSaveQuit; // under sSaveLock
+static LightLock sSaveLock;
+static LightEvent sSaveEvent;
+static Thread sSaveThread;
+
+static void SaveThread(void* arg)
+{
+    bool waiting, quit;
+    (void)arg;
+
+    do {
+        LightEvent_Wait(&sSaveEvent);
+        LightLock_Lock(&sSaveLock);
+        waiting = sSaveWaiting;
+        quit = sSaveQuit;
+        sSaveWaiting = false;
+        if (waiting)
+            memcpy(sSaveWriting, sSaveNext, sizeof(sSaveWriting));
+        LightLock_Unlock(&sSaveLock);
+        if (waiting)
+            WriteSaveFile(sSaveWriting, sizeof(sSaveWriting));
+    } while (!quit);
+}
+
+static void SaveInit(void)
+{
+    s32 priority = 0x30;
+
+    LightLock_Init(&sSaveLock);
+    LightEvent_Init(&sSaveEvent, RESET_ONESHOT);
+    svcGetThreadPriority(&priority, CUR_THREAD_HANDLE);
+    sSaveThread = threadCreate(SaveThread, NULL, 16 * 1024, priority + 1, -2, false);
+    if (!sSaveThread)
+        Port_Log("no thread for the save");
+}
+
+// Ends once the last save is on the card.
+static void SaveExit(void)
+{
+    if (!sSaveThread)
+        return;
+    LightLock_Lock(&sSaveLock);
+    sSaveQuit = true;
+    LightLock_Unlock(&sSaveLock);
+    LightEvent_Signal(&sSaveEvent);
+    threadJoin(sSaveThread, U64_MAX);
+    threadFree(sSaveThread);
+    sSaveThread = NULL;
+}
+
+void Port_HostWriteSave(const uint8_t* data, size_t size)
+{
+    if (!sSaveThread || size != sizeof(sSaveNext)) {
+        WriteSaveFile(data, size);
+        return;
+    }
+    LightLock_Lock(&sSaveLock);
+    memcpy(sSaveNext, data, size);
+    sSaveWaiting = true;
+    LightLock_Unlock(&sSaveLock);
+    LightEvent_Signal(&sSaveEvent);
 }
 
 // ---- start and end -------------------------------------------------------------
@@ -1293,11 +1359,13 @@ bool Port_HostInit(const PortHostConfig* cfg)
     AudioInit();
     Port_BottomSetInfo(MF_VERSION, sNew3DS ? "New 3DS" : "Old 3DS");
     BottomInit();
+    SaveInit();
     return true;
 }
 
 void Port_HostShutdown(void)
 {
+    SaveExit();
     AudioExit();
     VideoExit();
     gfxExit();
