@@ -580,6 +580,9 @@ bool Port_HostInit(const PortHostConfig* cfg)
 #ifdef PORT_DEV_SKIP_ROM_CHECK
     setenv("MF_DEV_SKIP_ROM_CHECK", "1", 1); // emulator tests without game data
 #endif
+#ifdef PORT_DEV_WARP
+    setenv("MF_WARP", PORT_DEV_WARP, 1); // docs/PORT.md
+#endif
     gfxInitDefault();
     APT_CheckNew3DS(&sNew3DS);
 #ifdef PORT_FORCE_OLD3DS

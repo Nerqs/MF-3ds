@@ -23,7 +23,7 @@ TOOLS    := $(DEVKITPRO)/tools/bin
 ARCH     := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 COMMON   := -O2 -g -ffunction-sections -fdata-sections -mword-relocations $(ARCH) -MMD -MP
 UREGION  := $(if $(filter eu,$(REGION)),EU,US)
-SHA1     := $(firstword $(shell cat $(ROOT)/mf_$(REGION).sha1))
+SHA1     := $(shell cut -c1-40 $(ROOT)/mf_$(REGION).sha1 | tr A-F a-f)
 
 # Game code, as the CMake build compiles it (see CMakeLists.txt). -fshort-enums
 # is the ARM EABI's default here, but the game's structs were laid out by

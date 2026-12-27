@@ -135,10 +135,14 @@ const void* Port_RomFind(const void* data, unsigned int size)
 
     // The array must appear exactly once in the ROM: 4-byte aligned, or
     // anywhere for byte arrays (u8 tables are packed unaligned).
+    const uint8_t* first = data;
     size_t off = 0;
     for (size_t step = 4; step != 0 && hit == NULL; step = step == 4 ? 1 : 0) {
         for (off = 0; off + size <= sRomSize; off += step) {
-            if (memcmp(sRom + off, data, size) != 0)
+            // The first bytes rule out nearly every position: a memcmp call for
+            // each of the 8M offsets takes seconds on a 3DS.
+            if (sRom[off] != first[0] || (size > 1 && sRom[off + 1] != first[1]) ||
+                memcmp(sRom + off, data, size) != 0)
                 continue;
             if (hit != NULL) {
                 Port_Log("Port_RomFind: %u bytes found more than once in the ROM", size);
