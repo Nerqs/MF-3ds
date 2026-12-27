@@ -160,6 +160,52 @@ const uint32_t* Port_PpuRenderFrame(int width)
     return virtuappu_frame_buffer;
 }
 
+#ifdef __3DS__
+static PortFrameLines sLines;
+
+static void ReplayLine(int line)
+{
+    memcpy(gPortIo, sLines.io[line], PORT_LINE_IO_BYTES);
+    memcpy(gPortPalram, &sLines.backdrop[line], sizeof(sLines.backdrop[line]));
+}
+
+// Plays the frame's raster events once, keeping the registers of every line,
+// then draws from those: on the GPU, or with the software PPU.
+static const uint32_t* DrawPicture(int* width)
+{
+    static uint8_t compared[PORT_LINE_IO_BYTES];
+
+    if (!compared[0]) {
+        // All but DISPSTAT/VCOUNT and the BG scrolls (compared by the host).
+        memset(compared, 1, sizeof(compared));
+        memset(compared + 0x04, 0, 4);
+        memset(compared + 0x10, 0, 16);
+    }
+    sLines.otherChanges = false;
+    for (int line = 0; line < GBA_SCREEN_HEIGHT; line++) {
+        PreLine(line);
+        memcpy(sLines.io[line], gPortIo, PORT_LINE_IO_BYTES);
+        memcpy(&sLines.backdrop[line], gPortPalram, sizeof(sLines.backdrop[line]));
+        if (line > 0 && memcmp(sLines.io[line], sLines.io[line - 1], PORT_LINE_IO_BYTES) != 0) {
+            for (int i = 0; i < PORT_LINE_IO_BYTES; i++)
+                sLines.otherChanges |= compared[i] && sLines.io[line][i] != sLines.io[line - 1][i];
+        }
+    }
+    *width = GBA_SCREEN_WIDTH;
+    if (Port_HostDrawPicture(&sLines)) {
+#ifndef PORT_DEV_COMPARE // compare builds draw every picture both ways
+        return virtuappu_frame_buffer; // not read by the host
+#endif
+    }
+
+    virtuappu_mode1_pre_line_callback = ReplayLine;
+    const uint32_t* frame = Port_PpuRenderFrame(GBA_SCREEN_WIDTH);
+    virtuappu_mode1_pre_line_callback = PreLine;
+    ReplayLine(GBA_SCREEN_HEIGHT - 1);
+    return frame;
+}
+#endif
+
 static void UpdateKeys(void)
 {
     uint16_t pressed = (Port_HostPollKeys() | Port_WarpKeys()) & PORT_KEY_MASK;
@@ -200,9 +246,12 @@ void Port_RunFrame(void)
             PreLine(line);
         frame = NULL; // nothing new to show
         width = GBA_SCREEN_WIDTH;
-    } else
-#endif
+    } else {
+        frame = DrawPicture(&width);
+    }
+#else
     frame = Port_WideRenderFrame(&width);
+#endif
 
     // 3. Sound.
 #ifdef __3DS__

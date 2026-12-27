@@ -487,6 +487,8 @@ uint32_t virtuappu_mode1_io_read32(uint16_t offset) {
  * scanline render; SHARED read-only during it (same contract as ws_shadow).
  * Byte-exact: LUT[i] == rgb555_to_abgr(palette[i]) by construction. */
 static uint32_t mode1_bg_abgr_lut[MODE1_PALETTE_COLORS];
+/* The backdrop of each line: games write palette colour 0 during HBlank. */
+static uint32_t mode1_line_backdrop[MODE1_GBA_HEIGHT];
 static uint32_t mode1_obj_abgr_lut[MODE1_PALETTE_COLORS];
 static uint64_t mode1_bg_4bpp_pair_lut[16][256];
 static uint32_t mode1_bg_pair_palette_cache[MODE1_PALETTE_COLORS];
@@ -1337,7 +1339,8 @@ void virtuappu_mode1_render_obj_line(int line, bool obj_1d, uint32_t* line_buffe
                         const int screen_x = obj_x + sx + j;
                         if (obj_mode == 2u) {
                             virtuappu_mode1_obj_window[screen_x] = 1u;
-                        } else if (!object_color_clipped) {
+                        } else if (!object_color_clipped &&
+                                   (line_buffer[screen_x] == 0u || priority <= priority_buffer[screen_x])) {
                             line_buffer[screen_x] = mode1_obj_abgr_lut[obj_palette_base + color_index];
                             priority_buffer[screen_x] = priority;
                             virtuappu_mode1_obj_semitrans[screen_x] = obj_semitransparent ? 1u : 0u;
@@ -1428,13 +1431,12 @@ void virtuappu_mode1_render_obj_line(int line, bool obj_1d, uint32_t* line_buffe
                 continue;
             }
 
-            /* OBJ-vs-OBJ is resolved by OAM index ALONE (GBATEK): the lowest
-             * OAM index's opaque pixel wins the OBJ layer, and only that
-             * pixel's priority then competes against BGs. This loop walks
-             * i = 127..0, so the later (lower-index) sprite must ALWAYS
-             * overwrite — the old `priority_buffer < priority` guard let a
-             * higher-index sprite with a lower priority number stay on top
-             * (wrong sprite visible in the classic quirk case). */
+            /* The best priority wins the OBJ layer, and among equals the
+             * lowest OAM index: this loop walks i = 127..0, so on a tie the
+             * later sprite overwrites. */
+            if (line_buffer[screen_x] != 0u && priority > priority_buffer[screen_x]) {
+                continue;
+            }
 
             /* Per-pixel vertical OBJ clip (swamp sink): drop this marked entry's
              * pixels at or below the waterline. `i` is the OAM index, `line` the
@@ -1520,7 +1522,7 @@ static void mode1_composite_line_pass(int line, uint32_t* out_row,
                                       uint16_t dispcnt, int sign) {
     if (!out_row) return;
 
-    uint32_t backdrop_color = mode1_bg_abgr_lut[0];
+    uint32_t backdrop_color = mode1_line_backdrop[line];
     bool bg_enabled[MODE1_GBA_BG_COUNT] = { (dispcnt & MODE1_DISP_BG0_ON) != 0u, (dispcnt & MODE1_DISP_BG1_ON) != 0u,
                                             (dispcnt & MODE1_DISP_BG2_ON) != 0u, (dispcnt & MODE1_DISP_BG3_ON) != 0u };
     bool obj_enabled = (dispcnt & MODE1_DISP_OBJ_ON) != 0u;
@@ -1812,7 +1814,7 @@ static bool mode1_render_stereo_direct_line(int line, uint16_t dispcnt, int fram
     mode1_get_layer_shifts(mode1_3d_slider, -1, shifts_left);
     mode1_get_layer_shifts(mode1_3d_slider, +1, shifts_right);
 
-    const uint32_t backdrop = mode1_bg_abgr_lut[0];
+    const uint32_t backdrop = mode1_line_backdrop[line];
     for (int x = 0; x < frame_width; ++x) {
         out_left[x] = backdrop;
         if (out_right) out_right[x] = backdrop;
@@ -1938,7 +1940,7 @@ static bool mode1_render_native_direct_no_effect_line(int line, uint16_t dispcnt
     }
 
     uint32_t* const out_row = mode1_output_row(line);
-    const uint32_t backdrop = mode1_bg_abgr_lut[0];
+    const uint32_t backdrop = mode1_line_backdrop[line];
     for (int x = 0; x < frame_width; ++x) out_row[x] = backdrop;
     uint8_t winning_bg_priority[MODE1_GBA_WIDTH];
     memset(winning_bg_priority, 0xFF, (size_t)frame_width);
@@ -2047,7 +2049,7 @@ static __attribute__((noinline)) bool mode1_render_old3ds_field_alpha_line(int l
         memset(virtuappu_mode1_obj_semitrans, 0, (size_t)frame_width);
     }
 
-    const uint32_t backdrop = mode1_bg_abgr_lut[0];
+    const uint32_t backdrop = mode1_line_backdrop[line];
     uint32_t* const out_row = mode1_output_row(line);
     for (int x = 0; x < frame_width; ++x) {
         const uint16_t bg0 = bg_tokens[0][x];
@@ -2202,7 +2204,7 @@ static bool mode1_render_native_compact_line(int line, uint16_t dispcnt, int fra
     if (evb > 16) evb = 16;
     if (evy > 16) evy = 16;
 
-    const uint32_t backdrop_color = mode1_bg_abgr_lut[0];
+    const uint32_t backdrop_color = mode1_line_backdrop[line];
     const bool no_effect_fast_path = effect == MODE1_BLEND_NONE;
     const bool has_second_targets = (bldcnt & 0x3F00u) != 0u;
     uint32_t* const out_row = mode1_output_row(line);
@@ -3076,6 +3078,7 @@ void virtuappu_mode1_render_frame(const PPUMemory* ppu) {
         } else {
             per_line_dispcnt[line] = dispcnt;
         }
+        mode1_line_backdrop[line] = virtuappu_mode1_rgb555_to_abgr8888(mode1_memory.bg_palette[0]);
         if (do_affine_bg2) {
             /* Live IO is this line's post-callback state here (== the snapshot),
              * matching what the old mode2.c read inline. */

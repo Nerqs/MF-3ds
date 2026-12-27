@@ -36,6 +36,9 @@ PORTFLAGS := $(COMMON) -std=gnu11 -Wall -Wextra -Wno-unused-parameter \
 	-I$(ROOT)/port/include -I$(DEVKITPRO)/libctru/include $(if $(filter 1,$(FORCE_OLD3DS)),-DPORT_FORCE_OLD3DS) $(EXTRA)
 PPUFLAGS  := $(COMMON) -std=gnu11 -Wall -Wno-unused-function -Wno-unknown-pragmas -Wno-unused-variable \
 	-D__3DS__ -DMZM_3DS -Ippu/include -I$(DEVKITPRO)/libctru/include
+GPUFLAGS  := $(COMMON) -std=gnu11 -Wall -Wno-unused-parameter -Wno-unused-function -Wno-unused-variable \
+	-Wno-unused-but-set-variable -Wno-implicit-function-declaration -D__3DS__ -include gpu/mf_shim.h -Igpu -I$(BUILD)/shaders \
+	-I$(DEVKITPRO)/libctru/include
 LDFLAGS   := -specs=3dsx.specs -g $(ARCH) -Wl,--gc-sections -Wl,--no-enum-size-warning -Wl,-Map,$(BUILD)/mf3ds.map
 LIBS      := -L$(DEVKITPRO)/libctru/lib -lcitro2d -lcitro3d -lctru -lm
 
@@ -52,14 +55,16 @@ DECOMP   := $(call rwildcard,$(ROOT)/port/decomp,*.c) $(wildcard $(ROOT)/port/ga
 PORT_SRC := $(addprefix $(ROOT)/port/src/,assets.c sha1.c gba_mem.c dma.c bios.c apu.c frame.c main.c warp.c \
 	widescreen.c extras.c second_screen.c) $(wildcard source/*.c)
 PPU_SRC  := $(wildcard ppu/src/*.c)
+GPU_SRC  := $(wildcard gpu/*.c)
 
 obj = $(patsubst %.c,$(BUILD)/obj/%.o,$(subst $(ROOT)/,root/,$(1)))
 GAME_OBJ := $(call obj,$(GAME_SRC))
 DECOMP_OBJ := $(call obj,$(DECOMP))
 PORT_OBJ := $(call obj,$(PORT_SRC))
 PPU_OBJ  := $(call obj,$(PPU_SRC))
+GPU_OBJ  := $(call obj,$(GPU_SRC)) $(BUILD)/shaders/tilequad.shbin.o
 DATA_OBJ := $(patsubst $(GEN)/%.c,$(BUILD)/obj/gen/%.o,$(DATA_SRC))
-OBJS     := $(GAME_OBJ) $(DECOMP_OBJ) $(PORT_OBJ) $(PPU_OBJ) $(DATA_OBJ)
+OBJS     := $(GAME_OBJ) $(DECOMP_OBJ) $(PORT_OBJ) $(PPU_OBJ) $(GPU_OBJ) $(DATA_OBJ)
 
 .PHONY: all clean
 all: $(TARGET).3dsx
@@ -92,6 +97,18 @@ $(PPU_OBJ): $(BUILD)/obj/%.o: %.c
 	@mkdir -p $(@D)
 	@echo "CC $*"
 	@$(CC) $(PPUFLAGS) -c $< -o $@
+
+$(call obj,$(GPU_SRC)): $(BUILD)/obj/%.o: %.c
+	@mkdir -p $(@D)
+	@echo "CC $*"
+	@$(CC) $(GPUFLAGS) -c $< -o $@
+$(BUILD)/obj/gpu/port_gpu_renderer.o: $(BUILD)/shaders/tilequad.shbin.o
+$(BUILD)/shaders/%.shbin.o: gpu/%.v.pica
+	@mkdir -p $(@D)
+	@echo "SHADER $*"
+	@$(TOOLS)/picasso -o $(BUILD)/shaders/$*.shbin $<
+	@cd $(@D) && $(TOOLS)/bin2s -a 4 -H $*_shbin.h $*.shbin > $*.shbin.s
+	@$(CC) $(ARCH) -c $(@D)/$*.shbin.s -o $@
 
 $(BUILD)/mf3ds.elf: $(OBJS)
 	@echo "LD $@"

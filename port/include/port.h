@@ -122,6 +122,17 @@ void Port_HostQueueAudio(const int16_t* samples, int frames);
 // True when this frame's picture should not be drawn (the console is running
 // late): the game, its raster effects and the sound still run in full.
 bool Port_HostSkipPicture(void);
+// What the display registers were on each line of the frame about to be drawn.
+enum { PORT_LINE_IO_BYTES = 0x56 }; // DISPCNT..BLDY
+typedef struct PortFrameLines {
+    uint8_t io[GBA_SCREEN_HEIGHT][PORT_LINE_IO_BYTES];
+    uint16_t backdrop[GBA_SCREEN_HEIGHT]; // palette colour 0
+    // Whether anything besides the backdrop and the BG scrolls changes midway.
+    bool otherChanges;
+} PortFrameLines;
+// Draw the picture on the GPU. False if this one can't be: the software PPU
+// then draws it.
+bool Port_HostDrawPicture(const PortFrameLines* lines);
 // Time spent since the previous mark goes to this part of the frame.
 enum { PORT_PERF_GAME, PORT_PERF_PICTURE, PORT_PERF_SOUND, PORT_PERF_COUNT };
 void Port_HostPerfMark(int part);

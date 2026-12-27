@@ -16,6 +16,7 @@
 
 #include "port.h"
 #include "../../../port/ppu/include/cpu/mode1.h"
+#include "../gpu/port_gpu_renderer.h"
 
 // The game's main loop runs on the main thread.
 u32 __stacksize__ = 256 * 1024;
@@ -118,15 +119,35 @@ static u32* sBottomPixels;
 static bool sHaveTop;
 static bool sBottomDirty;
 static bool sScaled = true;
+static bool sGpuReady;
+static bool sGpuPicture; // this frame's picture: drawn by the GPU, not the PPU
+static bool sFrameBegun;
+
+C3D_RenderTarget* Platform3DS_TopTarget(void)
+{
+    return sTop;
+}
+
+bool Platform3DS_Scaled(void)
+{
+    return sScaled;
+}
 
 static bool VideoInit(void)
 {
     const size_t bytes = TEX_W * TEX_H * sizeof(u32);
 
-    if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE) || !C2D_Init(256))
+    if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE * 4) || !C2D_Init(4096))
         return false;
     C2D_Prepare();
-    sTop = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
+    // As C2D_CreateScreenTarget, plus the stencil the GPU renderer uses.
+    sTop = C3D_RenderTargetCreate(240, 400, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    if (sTop)
+        C3D_RenderTargetSetOutput(sTop, GFX_TOP, GFX_LEFT,
+                                  GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) | GX_TRANSFER_RAW_COPY(0) |
+                                      GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) |
+                                      GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8) |
+                                      GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO));
     sBottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
     if (!sTop || !sBottom || !C3D_TexInit(&sTopTex, TEX_W, TEX_H, GPU_RGBA8) ||
         !C3D_TexInit(&sBottomTex, TEX_W, TEX_H, GPU_RGBA8))
@@ -143,6 +164,11 @@ static bool VideoInit(void)
     memset(sTopPixels[1], 0, bytes);
     memset(sBottomPixels, 0, bytes);
     sVideo = true;
+#ifndef PORT_NO_GPU_RENDERER
+    sGpuReady = Port_GpuRenderer_Init();
+#endif
+    if (!sGpuReady)
+        Port_Log("the CPU draws every picture");
     return true;
 }
 
@@ -152,6 +178,9 @@ static void VideoExit(void)
         return;
     sVideo = false;
     virtuappu_mode1_shutdown_workers();
+    if (sFrameBegun)
+        C3D_FrameEnd(0);
+    Port_GpuRenderer_Shutdown();
     C2D_Fini();
     C3D_Fini();
 }
@@ -327,7 +356,118 @@ void Port_HostPerfMark(int part)
 
 bool Port_HostSkipPicture(void)
 {
+#ifdef PORT_DEV_COMPARE
+    return false;
+#endif
     return sSkipNext;
+}
+
+extern u8 gCurrentArea, gCurrentRoom; // the game's (development log)
+
+// ---- picture on the GPU --------------------------------------------------------
+
+const int16_t* gMfLineH[4];
+const int16_t* gMfLineV[4];
+const uint16_t* gMfLineBackdrop;
+
+static u32 sGpuPictures, sCpuPictures;
+
+static void BeginFrame(void)
+{
+    const u64 t0 = svcGetSystemTick();
+
+    if (sFrameBegun)
+        return;
+    C3D_FrameBegin(0);
+    sFrameBegun = true;
+    sPerf.gpuWait += svcGetSystemTick() - t0;
+}
+
+// The scroll register at `offset` on every line, or NULL if it never changes.
+// *ok is cleared when the lines are too far apart for the layer's cached map.
+static const int16_t* LineScroll(const PortFrameLines* lines, int offset, int reach, int16_t* out, bool* ok)
+{
+    bool changes = false;
+
+    for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
+        memcpy(&out[y], &lines->io[y][offset], sizeof(out[y]));
+        out[y] &= 0x1FF;
+        const int d = ((out[y] - out[0] + 256) & 0x1FF) - 256;
+        changes |= d != 0;
+        if (d > reach || d < -reach)
+            *ok = false;
+    }
+    return changes ? out : NULL;
+}
+
+// The GPU blends a layer with whatever is behind it. The GBA only does so where
+// that is a second target of BLDCNT: false if some layer behind isn't.
+static bool BlendingFits(const uint8_t* io)
+{
+    const int enabled = io[1], effect = io[0x50] >> 6;
+    const int first = io[0x50] & enabled & 0x0F, second = io[0x51];
+
+    if (effect != 1 || !first)
+        return true;
+    if (enabled & 0x80)
+        return false;
+    for (int bg = 0; bg < 4; bg++) {
+        if (!(first & (1 << bg)))
+            continue;
+        const int priority = io[0x08 + bg * 2] & 3;
+        for (int behind = 0; behind < 4; behind++) {
+            const int other = io[0x08 + behind * 2] & 3;
+            if (behind != bg && (enabled & (1 << behind)) && (other > priority || (other == priority && behind > bg)) &&
+                !(second & (1 << behind)))
+                return false;
+        }
+    }
+    return true;
+}
+
+bool Port_HostDrawPicture(const PortFrameLines* lines)
+{
+    static int16_t scroll[8][GBA_SCREEN_HEIGHT];
+    bool ok = sGpuReady && !lines->otherChanges;
+    bool strips = false;
+
+    sGpuPicture = false;
+    gMfLineBackdrop = NULL;
+    for (int bg = 0; bg < 4; bg++) {
+        gMfLineH[bg] = gMfLineV[bg] = NULL;
+        if (!ok || !(lines->io[0][1] & (1 << bg)))
+            continue;
+        gMfLineH[bg] = LineScroll(lines, 0x10 + bg * 4, 128, scroll[bg * 2], &ok);
+        gMfLineV[bg] = LineScroll(lines, 0x12 + bg * 4, 64, scroll[bg * 2 + 1], &ok);
+        strips |= gMfLineH[bg] || gMfLineV[bg];
+    }
+    // The OBJ window is worked out tile by tile, which strips can't be.
+    if (strips && (lines->io[0][1] & 0x80))
+        ok = false;
+    if (ok && !BlendingFits(lines->io[0]))
+        ok = false;
+    for (int y = 1; y < GBA_SCREEN_HEIGHT; y++) {
+        if (lines->backdrop[y] != lines->backdrop[0])
+            gMfLineBackdrop = lines->backdrop;
+    }
+    if (!ok || !Port_GpuRenderer_CanRenderFrame()) {
+#ifdef PORT_DEV_COMPARE
+        if (Port_FrameCount() % PORT_DEV_COMPARE == 0)
+            Port_Log("CPU room %d:%d frame %llu: %s dispcnt %02x%02x mosaic %02x%02x win %02x%02x %02x%02x", gCurrentArea,
+                     gCurrentRoom, (unsigned long long)Port_FrameCount(),
+                     lines->otherChanges ? "registers change" : ok ? "unsupported" : "scroll", lines->io[0][1],
+                     lines->io[0][0], lines->io[0][0x4D], lines->io[0][0x4C], lines->io[0][0x41], lines->io[0][0x40],
+                     lines->io[0][0x43], lines->io[0][0x42]);
+#endif
+        sCpuPictures++;
+        return false;
+    }
+    if (Port_GpuRenderer_CollectNeedsIdleGpu())
+        BeginFrame();
+    Port_GpuRenderer_CollectFrame();
+    sGpuPictures++;
+    sGpuPicture = true;
+    return true;
 }
 
 static void PerfFrame(u64 work, bool picture)
@@ -348,13 +488,98 @@ static void PerfFrame(u64 work, bool picture)
              (double)sPerf.gpuWait * ms / (sPerf.pictures ? sPerf.pictures : 1),
              (double)sPerf.submit * ms / (sPerf.pictures ? sPerf.pictures : 1), (unsigned long)sPerf.late, (unsigned long)sUnderruns, (unsigned long)sDropped,
              (unsigned long)(linearSpaceFree() / 1024));
-    Port_Log("      game %.2f ms/frame, picture %.2f ms/picture, sound %.2f ms/frame",
+    Port_Log("      game %.2f ms/frame, picture %.2f ms/picture (%lu GPU, %lu CPU), sound %.2f ms/frame",
              (double)sPerf.part[PORT_PERF_GAME] * ms / sPerf.frames,
              (double)sPerf.part[PORT_PERF_PICTURE] * ms / (sPerf.pictures ? sPerf.pictures : 1),
+             (unsigned long)sGpuPictures, (unsigned long)sCpuPictures,
              (double)sPerf.part[PORT_PERF_SOUND] * ms / sPerf.frames);
     memset(&sPerf, 0, sizeof(sPerf));
+    sGpuPictures = sCpuPictures = 0;
     sPerf.since = now;
 }
+
+#ifdef PORT_DEV_COMPARE
+// ---- development: the GPU's picture against the software PPU's ------------------
+// Every PORT_DEV_COMPARE frames, counts the pixels that differ and logs them
+// with the room; the first pictures that differ are written to the SD card
+// (PPU on the left, GPU on the right). Needs the 1:1 picture size.
+
+static void ComparePictures(void)
+{
+    static u8* shot;
+    static u8 row[GBA_SCREEN_WIDTH * 6];
+    static int written;
+    const u32* ppu = sTopPixels[sTopIndex];
+    int wrong = 0, y0 = 999, y1 = -1;
+    char path[96];
+
+    if (!shot)
+        shot = linearAlloc(240 * 400 * 4);
+    C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+    C3D_FrameEnd(0);
+    gspWaitForVBlank();
+    C3D_SyncDisplayTransfer((u32*)sTop->frameBuf.colorBuf, GX_BUFFER_DIM(240, 400), (u32*)shot, GX_BUFFER_DIM(240, 400),
+                            GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGBA8));
+    GSPGPU_InvalidateDataCache(shot, 240 * 400 * 4);
+#define GPU_PIXEL(X, Y) (&shot[((80 + (X)) * 240 + 239 - (40 + (Y))) * 4]) // A, B, G, R
+    for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
+        for (int x = 0; x < GBA_SCREEN_WIDTH; x++) {
+            const u32 a = ppu[y * TEX_W + x];
+            const u8* b = GPU_PIXEL(x, y);
+            const int dr = (int)(a & 0xFF) / 8 - b[3] / 8, dg = (int)((a >> 8) & 0xFF) / 8 - b[2] / 8,
+                      db = (int)((a >> 16) & 0xFF) / 8 - b[1] / 8;
+            if (abs(dr) > 1 || abs(dg) > 1 || abs(db) > 1) {
+                wrong++;
+                y0 = y < y0 ? y : y0;
+                y1 = y > y1 ? y : y1;
+            }
+        }
+    }
+    if (wrong < 8)
+        return;
+    snprintf(path, sizeof(path), DATA_DIR "/cmp-%d-%d-%llu.ppm", gCurrentArea, gCurrentRoom,
+             (unsigned long long)Port_FrameCount());
+    Port_Log("DIFF room %d:%d frame %llu: %d pixels, lines %d-%d dispcnt %02x%02x bld %02x%02x %02x%02x %02x", gCurrentArea,
+             gCurrentRoom, (unsigned long long)Port_FrameCount(), wrong, y0, y1, gPortIo[1], gPortIo[0], gPortIo[0x51],
+             gPortIo[0x50], gPortIo[0x53], gPortIo[0x52], gPortIo[0x54]);
+    if (written++ >= 150)
+        return;
+    FILE* f = fopen(path, "wb");
+    if (!f)
+        return;
+    fprintf(f, "P6 %d %d 255\n", GBA_SCREEN_WIDTH * 2, GBA_SCREEN_HEIGHT);
+    for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
+        for (int x = 0; x < GBA_SCREEN_WIDTH; x++) {
+            const u32 a = ppu[y * TEX_W + x];
+            const u8* b = GPU_PIXEL(x, y);
+            u8* out = &row[x * 3];
+            out[0] = (u8)a, out[1] = (u8)(a >> 8), out[2] = (u8)(a >> 16);
+            out += GBA_SCREEN_WIDTH * 3;
+            out[0] = b[3], out[1] = b[2], out[2] = b[1];
+        }
+        fwrite(row, 1, sizeof(row), f);
+    }
+    fclose(f);
+}
+
+// Environment variables from the SD card, one NAME=value per line.
+static void ReadDevEnvironment(void)
+{
+    char line[256];
+    FILE* f = fopen(DATA_DIR "/dev.txt", "r");
+
+    while (f && fgets(line, sizeof(line), f)) {
+        char* value = strchr(line, '=');
+        if (!value)
+            continue;
+        *value++ = 0;
+        value[strcspn(value, "\r\n")] = 0;
+        setenv(line, value, 1);
+    }
+    if (f)
+        fclose(f);
+}
+#endif
 
 bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 {
@@ -376,27 +601,41 @@ bool Port_HostPresent(const uint32_t* abgr, int width, int height)
 
     const u64 worked = svcGetSystemTick() - sFrameStart;
     if (picture) {
-        const u64 t0 = svcGetSystemTick();
-        C3D_FrameBegin(0);
+        BeginFrame();
         const u64 t1 = svcGetSystemTick();
-        sPerf.gpuWait += t1 - t0;
-        Upload(&sTopTex, sTopPixels[sTopIndex], GBA_SCREEN_HEIGHT);
+        // Uploads first: they have to end before the GPU draws with them.
+        if (!sGpuPicture)
+            Upload(&sTopTex, sTopPixels[sTopIndex], GBA_SCREEN_HEIGHT);
         if (sBottomDirty)
             Upload(&sBottomTex, sBottomPixels, BOTTOM_H);
         C2D_Prepare();
-        C3D_TexSetFilter(&sTopTex, GPU_NEAREST, GPU_NEAREST);
-        if (sScaled)
-            DrawImage(sTop, &sTopTex, 240, 160, 20, 0, 360, 240);
-        else
-            DrawImage(sTop, &sTopTex, 240, 160, 80, 40, 240, 160);
+        if (sGpuPicture) {
+            Port_GpuRenderer_DrawFrame();
+            // Back to citro2d's own state for the bottom screen.
+            C2D_Flush();
+            C2D_Prepare();
+        } else {
+            C3D_TexSetFilter(&sTopTex, GPU_NEAREST, GPU_NEAREST);
+            if (sScaled)
+                DrawImage(sTop, &sTopTex, 240, 160, 20, 0, 360, 240);
+            else
+                DrawImage(sTop, &sTopTex, 240, 160, 80, 40, 240, 160);
+        }
         if (sBottomDirty)
             DrawImage(sBottom, &sBottomTex, BOTTOM_W, BOTTOM_H, 0, 0, 320, 240);
         sBottomDirty = false;
+        sFrameBegun = false;
         C3D_FrameEnd(0);
         sPerf.submit += svcGetSystemTick() - t1;
         sHaveTop = true;
-        sTopIndex ^= 1;
-        virtuappu_mode1_set_output_buffer((uint32_t*)sTopPixels[sTopIndex], TEX_W);
+#ifdef PORT_DEV_COMPARE
+        if (sGpuPicture && Port_FrameCount() % PORT_DEV_COMPARE == 0)
+            ComparePictures();
+#endif
+        if (!sGpuPicture) {
+            sTopIndex ^= 1;
+            virtuappu_mode1_set_output_buffer((uint32_t*)sTopPixels[sTopIndex], TEX_W);
+        }
     }
     PerfFrame(worked, picture);
     return true;
@@ -579,6 +818,10 @@ bool Port_HostInit(const PortHostConfig* cfg)
 
 #ifdef PORT_DEV_SKIP_ROM_CHECK
     setenv("MF_DEV_SKIP_ROM_CHECK", "1", 1); // emulator tests without game data
+#endif
+#ifdef PORT_DEV_COMPARE
+    ReadDevEnvironment();
+    sScaled = false;
 #endif
 #ifdef PORT_DEV_WARP
     setenv("MF_WARP", PORT_DEV_WARP, 1); // docs/PORT.md
