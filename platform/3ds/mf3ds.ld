@@ -62,6 +62,9 @@ SECTIONS
 		KEEP( */obj/root/port/src/bios.o(.rodata .rodata.*) )
 		KEEP( */obj/root/port/src/apu.o(.rodata .rodata.*) )
 		KEEP( */obj/gen/*.o(.rodata .rodata.*) )
+		/* The translated texts: a state may point into them (at worst, in a
+		   version with other texts, the page on the screen goes on elsewhere). */
+		KEEP( */obj/root/port/game/lang_pt_br.o(.rodata .rodata.*) )
 		. = ALIGN(4);
 
 		/* .text */

@@ -22,6 +22,8 @@
 #define _GNU_SOURCE
 #include "port.h"
 #include "port_assets.h"
+#include "port_language.h"
+#include "bottom_screen.h"
 
 #ifndef __3DS__
 #include <link.h>
@@ -276,6 +278,8 @@ PortStateResult Port_StateLoad(const uint8_t* buf, size_t size)
     Port_SoundRebuildVoicegroups();
     Port_ExtrasReset();
     Port_WideReset();
+    // Before the game goes on: a conversation may be in the other language.
+    Port_LanguageFrame(gPortBottomSettings.language);
     return PORT_STATE_OK;
 }
 
