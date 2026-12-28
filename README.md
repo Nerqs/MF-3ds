@@ -12,6 +12,18 @@ It is a fork of [kalasyan/metroid-fs-recomp](https://github.com/kalasyan/metroid
 
 **The ROM is not included.** You need your own copy of Metroid Fusion (USA).
 
+<p align="center">
+  <img src="docs/screenshots/en-play-map.png" width="270" alt="Samus firing in Sector 1, with the sector's map on the touch screen">
+  <img src="docs/screenshots/en-play-samus.png" width="270" alt="Sector 4 on the top screen, with Samus' equipment on the touch screen">
+  <img src="docs/screenshots/en-talk.png" width="270" alt="A conversation with the computer">
+</p>
+
+| ![Save states](docs/screenshots/en-states.png) | ![Items of each area](docs/screenshots/en-items.png) | ![Menu](docs/screenshots/en-menu.png) |
+|:---:|:---:|:---:|
+| Save states | Items of each area | Menu |
+
+<sub>Pictures taken in the Azahar emulator, at 2x. They are not photos of a console.</sub>
+
 ## Two versions
 
 | | Normal | Old |

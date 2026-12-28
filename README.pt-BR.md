@@ -12,6 +12,18 @@ português do Brasil.
 
 **A ROM não vem junto.** Você precisa da sua própria cópia de Metroid Fusion (EUA).
 
+<p align="center">
+  <img src="docs/screenshots/pt-play-map.png" width="270" alt="Samus atirando no Setor 1, com o mapa do setor na tela de baixo">
+  <img src="docs/screenshots/pt-play-samus.png" width="270" alt="Setor 4 na tela de cima, com os equipamentos da Samus na tela de baixo">
+  <img src="docs/screenshots/pt-talk.png" width="270" alt="Conversa com o computador, em português">
+</p>
+
+| ![Estados salvos](docs/screenshots/pt-states.png) | ![Itens de cada área](docs/screenshots/pt-items.png) | ![Menu](docs/screenshots/pt-menu.png) |
+|:---:|:---:|:---:|
+| Estados salvos | Itens de cada área | Menu |
+
+<sub>Imagens geradas no emulador Azahar, em 2x. Não são fotos de um console.</sub>
+
 ## Duas versões
 
 | | Normal | Old |
