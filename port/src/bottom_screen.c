@@ -8,6 +8,7 @@
 #include "port_intro.h"
 #include "port_language.h"
 #include "bottom_art.h"
+#include "tank_map.h"
 #include "port.h"
 
 #include <stdio.h>
@@ -78,6 +79,8 @@ typedef struct View {
     PortBottomSettings settings;
     struct PortGameStatus s;
     unsigned short known[PORT_MAP_SIZE * PORT_MAP_SIZE], all[PORT_MAP_SIZE * PORT_MAP_SIZE];
+    int tankCount; // with SPOILERS: the area's tanks
+    struct PortTankSpot tanks[PORT_TANK_MAP_MAX];
     unsigned short text[256]; // the mission
     int stateCount, stateFirst; // the list, and its first card on the screen
     PortStateInfo cards[STATE_CARDS];
@@ -118,6 +121,7 @@ static const char* T(const char* portuguese, const char* english)
 static bool sReady;
 static struct PortBottomArt sArt;
 static uint32_t sPal[256], sObjPal[256];
+static uint32_t sSpoilerPal[16]; // the unexplored rooms' gray turned blue
 static uint32_t* sFrame;  // W x PANEL_H, 0 = transparent
 static uint32_t* sStatus; // 256x160, the status page
 static uint8_t* sObj;     // sprite tiles
@@ -163,6 +167,11 @@ static bool Prepare(void)
         sPal[i] = Color(sArt.basePal + i * 2);
     for (int i = 48; i < 256; i++)
         sPal[i] = Color(sArt.statusPal + (i - 48) * 2);
+    for (int i = 0; i < 16; i++) {
+        const int red = sPal[i] & 0xFF, green = sPal[i] >> 8 & 0xFF, blue = sPal[i] >> 16 & 0xFF;
+        const bool gray = red == green && green == blue && red > 64 && red < 200;
+        sSpoilerPal[i] = gray ? RGB(56, 96, 152) : sPal[i];
+    }
     for (int i = 0; i < 256; i++)
         sObjPal[i] = Color(sArt.objPal + i * 2);
     LZ77UncompWram(sArt.gfxLz, gfx);
@@ -181,6 +190,7 @@ static bool Prepare(void)
     }
     free(gfx);
     free(layer);
+    Port_FindTanks();
     sReady = true;
     return true;
 }
@@ -411,6 +421,7 @@ static void DrawTabs(const View* v)
 #define MAP_CY 101
 #define MAP_SAMUS_DOWN 18 // Samus' cell is this far below it: 60% of the panel above, 40% below
 #define MAP_TILE_BLANK 0xA0
+#define MAP_SPOILER 3 // the palette of a room the player doesn't know of: sSpoilerPal
 
 static const char* AreaTitle(int area)
 {
@@ -431,13 +442,13 @@ static unsigned Cell(const View* v, int x, int y)
     const unsigned known = v->known[y * PORT_MAP_SIZE + x];
     const unsigned all = v->all[y * PORT_MAP_SIZE + x];
     if (v->settings.spoilers && IsBlank(known) && !IsBlank(all))
-        return all & 0xFFF; // as a downloaded room Samus hasn't been to
+        return (all & 0xFFF) | MAP_SPOILER << 12;
     return known;
 }
 
 static void MapTile(unsigned entry, int x, int y, int zoom)
 {
-    const uint32_t* pal = sPal + (entry >> 12 < 3 ? entry >> 12 : 0) * 16;
+    const uint32_t* pal = entry >> 12 == MAP_SPOILER ? sSpoilerPal : sPal + (entry >> 12 < 3 ? entry >> 12 : 0) * 16;
     const uint8_t* gfx = sArt.mapTiles + (entry & 0x3FF) * 32;
     const int size = 8 * zoom;
 
@@ -583,6 +594,54 @@ static void DrawEnergy(const View* v)
     }
 }
 
+static void TankMark(int type, int x, int y)
+{
+    static const uint32_t colors[PORT_TANK_KINDS] = { [PORT_TANK_ENERGY] = RGB(248, 64, 152),
+                                                      [PORT_TANK_MISSILE] = RGB(72, 248, 72),
+                                                      [PORT_TANK_POWER_BOMB] = RGB(248, 144, 24) };
+
+    Fill(x - 3, y - 2, 7, 5, NAVY);
+    Fill(x - 2, y - 3, 5, 7, NAVY);
+    Fill(x - 2, y - 1, 5, 3, colors[type]);
+    Fill(x - 1, y - 2, 3, 5, colors[type]);
+}
+
+// SPOILERS: the tanks still to be taken, and how many of each.
+static void DrawTankMarks(const View* v, int ox, int oy, int cell)
+{
+    for (int i = 0; i < v->tankCount; i++) {
+        const struct PortTankSpot* t = &v->tanks[i];
+        int same = 0, before = 0;
+
+        if (t->taken)
+            continue;
+        for (int j = 0; j < v->tankCount; j++) {
+            if (!v->tanks[j].taken && v->tanks[j].cellX == t->cellX && v->tanks[j].cellY == t->cellY) {
+                same++;
+                before += j < i;
+            }
+        }
+        // Side by side when a screen has more than one.
+        TankMark(t->type, ox + t->cellX * cell + cell / 2 + before * 6 - (same - 1) * 3, oy + t->cellY * cell + cell / 2);
+    }
+}
+
+static void DrawTankCounts(const View* v)
+{
+    int left[PORT_TANK_KINDS] = { 0 };
+    char text[8];
+
+    for (int i = 0; i < v->tankCount; i++)
+        left[v->tanks[i].type] += !v->tanks[i].taken;
+    Fill(273, 72, 34, 39, PANEL_EDGE);
+    Fill(274, 73, 32, 37, PANEL);
+    for (int kind = 0; kind < PORT_TANK_KINDS; kind++) {
+        TankMark(kind, 281, 80 + kind * 11);
+        snprintf(text, sizeof(text), "%d", left[kind]);
+        Small(290, 77 + kind * 11, text, RGB(248, 248, 248));
+    }
+}
+
 static void DrawMap(const View* v)
 {
     const int cell = 8 * v->zoom;
@@ -593,6 +652,8 @@ static void DrawMap(const View* v)
         for (int cx = cx0; ox + cx * cell < W; cx++)
             MapTile(Cell(v, cx, cy), ox + cx * cell, oy + cy * cell, v->zoom);
     }
+    if (v->settings.spoilers)
+        DrawTankMarks(v, ox, oy, cell);
     if (v->ownArea) {
         const int x = ox + v->s.mapX * cell + cell / 2, y = oy + v->s.mapY * cell + cell / 2;
         Sprite(1, v->icon, x, y);
@@ -601,6 +662,8 @@ static void DrawMap(const View* v)
         Sprite(Port_SecuritySprite(level, v->s.securityLevel >= level), 0, 289, 41);
 
     DrawFrame(v, AreaTitle(v->area));
+    if (v->settings.spoilers && v->tankCount > 0)
+        DrawTankCounts(v);
     {
         const int half = (int)strlen(AreaTitle(v->area)) * 4 + 3;
         Arrow(W / 2 - half - 23, 7, -1, v->pressed == HIT_PREV_AREA);
@@ -1117,6 +1180,8 @@ bool Port_BottomSnapshot(void)
         Port_AreaMap(v->area, v->known, v->all);
         sKnownArea = v->area;
     }
+    memset(v->tanks, 0, sizeof(v->tanks));
+    v->tankCount = v->settings.spoilers && !v->title && !v->dark ? Port_AreaTanks(v->area, v->tanks) : 0;
     if (!v->title && !v->dark && v->page == PAGE_MAP) {
         UpdateCamera(v);
         v->icon = (int)(Port_FrameCount() / 16 % 64);

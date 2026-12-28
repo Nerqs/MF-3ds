@@ -111,6 +111,8 @@ bool Port_HostInit(const PortHostConfig* cfg)
             i++;
         } else if (strcmp(a, "--hud-below") == 0) {
             gPortBottomSettings.hudBelow = 1;
+        } else if (strcmp(a, "--spoilers") == 0) {
+            gPortBottomSettings.spoilers = 1;
         } else if (strcmp(a, "--skip-intro") == 0 && v) {
             sSkipIntro = strtoull(v, NULL, 10);
             i++;
