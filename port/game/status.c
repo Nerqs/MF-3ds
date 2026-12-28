@@ -129,7 +129,7 @@ static void MapBounds(struct PortGameStatus* pStatus)
     for (y = 0; y < MINIMAP_DIM; y++) {
         for (x = 0; x < MINIMAP_DIM; x++) {
             tile = gMinimapData[y * MINIMAP_DIM + x] & 0x3FF;
-            if (tile == MINIMAP_TILE_BACKGROUND || tile == 0)
+            if (tile == MINIMAP_TILE_BACKGROUND)
                 continue;
             if (x < pStatus->mapMinX) pStatus->mapMinX = x;
             if (x > pStatus->mapMaxX) pStatus->mapMaxX = x;

@@ -430,9 +430,10 @@ static const char* AreaTitle(int area)
     return area >= 0 && area < 7 ? names[area] : T("MAPA", "MAP");
 }
 
+// Tile 0 isn't empty: it is the corner of the big rooms.
 static bool IsBlank(unsigned entry)
 {
-    return (entry & 0x3FF) == MAP_TILE_BLANK || (entry & 0x3FF) == 0;
+    return (entry & 0x3FF) == MAP_TILE_BLANK;
 }
 
 static unsigned Cell(const View* v, int x, int y)
