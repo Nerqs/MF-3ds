@@ -1,0 +1,58 @@
+name: 3DS
+
+# Every push builds both versions (normal and Old) as .3dsx and .cia and keeps them as an artifact of the run.
+# A tag vX.Y.Z also publishes them on a GitHub Release; Z is at most 15 (a limit of the .cia).
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      # The devkitPro toolchain, pinned. Bump deliberately.
+      image: devkitpro/devkitarm:20260610
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        shell: bash
+        run: |
+          # The ROM is never part of the repository or of a build.
+          if find . -path ./.git -prune -o -type f -iname '*.gba' -print | grep -q .; then
+            echo "A ROM file is in the repository: refusing to build"; exit 1
+          fi
+          chmod +x platform/3ds/tools/bin/*
+          mkdir -p dist
+          VERSION=()
+          if [[ $GITHUB_REF == refs/tags/v* ]]; then VERSION=(VERSION="${GITHUB_REF#refs/tags/v}"); fi
+          cd platform/3ds
+          make -j"$(nproc)" SUFFIX=-rel "${VERSION[@]}" TITLE="Metroid Fusion 3DS" all cia
+          make -j"$(nproc)" SUFFIX=-rel "${VERSION[@]}" TITLE="Metroid Fusion 3DS Old" FORCE_OLD3DS=1 all cia
+          for e in 3dsx cia; do
+            cp mf3ds-us-rel.$e ../../dist/MetroidFusion3DS.$e
+            cp mf3ds-us-old-rel.$e ../../dist/MetroidFusion3DS-old.$e
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MetroidFusion3DS
+          path: dist/*
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          body: |
+            - `MetroidFusion3DS`: New 3DS and New 2DS.
+            - `MetroidFusion3DS-old`: the light version for Old 3DS, 3DS XL and 2DS.
+
+            Install a .cia with FBI, or copy a .3dsx to /3ds/ for the Homebrew Launcher.
+            The ROM is not included: put your own Metroid Fusion (USA) at sdmc:/3ds/MetroidFusion3DS/mf_us.gba.

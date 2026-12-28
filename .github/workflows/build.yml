@@ -1,22 +1,14 @@
 name: build
 
+# The original project's builds (Android and PC): by hand only in this fork, whose
+# releases are the 3DS ones (3ds.yml).
 on:
-  push:
-    branches: [main]
-    # Pushing a v* tag (or running the workflow by hand with a release tag)
-    # creates the release, a pre-release if the tag has a suffix such as
-    # v1.0-beta, and attaches the files.
-    tags: ['v*']
-  pull_request:
   workflow_dispatch:
     inputs:
       release:
         description: Release tag to create from this commit and attach the files to (e.g. v1.0); empty to only build
         required: false
         default: ''
-  # Publishing a release from the GitHub page also attaches the files to it.
-  release:
-    types: [published]
 
 jobs:
   linux:

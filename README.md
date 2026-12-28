@@ -1,162 +1,104 @@
-<p align="center">
-  <img src="docs/images/logo.jpg" alt="Metroid Fusion Recomp logo" width="80%">
-</p>
+# Metroid Fusion 3DS
 
-<h1 align="center">metroid-fs-recomp</h1>
+**English** · [Português (Brasil)](README.pt-BR.md)
 
-<p align="center">
-  <b>Metroid Fusion, running natively on Android and PC.</b><br>
-  No emulator: the game's own C code, compiled for your device, with save states, touch controls and video options.
-</p>
+A native port of **Metroid Fusion** (Game Boy Advance) to the Nintendo 3DS. It is not an emulator: it is the game's own
+code, compiled for the console, with a full top screen, a touch screen in the game's own style, save states and an
+optional Brazilian Portuguese translation.
 
-<p align="center">
-  <a href="https://github.com/kalasyan/metroid-fs-recomp/actions/workflows/build.yml"><img src="https://github.com/kalasyan/metroid-fs-recomp/actions/workflows/build.yml/badge.svg" alt="Build"></a>
-  <img src="https://img.shields.io/badge/platform-Android%20%7C%20Linux%20%7C%20Windows%20%7C%20macOS-blue" alt="Platforms">
-  <img src="https://img.shields.io/badge/region-EU%20%7C%20US-green" alt="Regions">
-  <img src="https://img.shields.io/badge/built%20with-C%20%2B%20SDL3-orange" alt="C + SDL3">
-  <img src="https://img.shields.io/badge/license-MIT%20%2F%20GPL--3.0-lightgrey" alt="License">
-</p>
+It is a fork of [kalasyan/metroid-fs-recomp](https://github.com/kalasyan/metroid-fs-recomp), built from the
+[metroidret/mf](https://github.com/metroidret/mf) decompilation, with the GPU renderer of
+[tinaut1986/mzm](https://github.com/tinaut1986/mzm).
 
----
+**The ROM is not included.** You need your own copy of Metroid Fusion (USA).
 
-## ✨ What is this?
+## Two versions
 
-**metroid-fs-recomp** turns *Metroid Fusion* (GBA) into a native app for
-Android and PC. It is built from the
-[metroidret/mf](https://github.com/metroidret/mf) decompilation: the game code
-is compiled as C for the device, with an SDL3 platform layer shared with its
-sister project, [metroid-zm-recomp](https://github.com/kalasyan/metroid-zm-recomp).
-
-The graphics, sound and text are read from **your own ROM** at startup, so the
-repository and the APKs contain no game data.
-
-> 🤖 **AI notice:** this project was developed with the help of AI tools
-> (Anthropic's Claude), which wrote most of the code and documentation under
-> my direction and review.
-
-## 📸 Screenshots
-
-<p align="center">
-  <img src="docs/images/gameplay-1.png" width="49%" alt="Gameplay">
-  <img src="docs/images/gameplay-2.png" width="49%" alt="Gameplay">
-  <img src="docs/images/gameplay-3.png" width="49%" alt="Gameplay">
-  <img src="docs/images/gameplay-4.png" width="49%" alt="Gameplay">
-</p>
-
-## 🎮 Features
-
-- 📱 **Native Android app**, with a touch gamepad you can rearrange and resize.
-- 💾 **Quick saves:** slots with thumbnail and date (`F5` / `F8`), on top of the normal in-game save.
-- 🖥️ **Widescreen:** 16:10, 16:9, 2:1 or match your display. Menus, map and cutscenes stay at 3:2 in the center.
-- 🎨 **Video options:** fullscreen, integer scaling, smooth filter, LCD grid or CRT scanlines, VSync.
-- 🌊 **Smoothness options:** match the game speed to 60/120 Hz displays, or frame blending for 90/144 Hz.
-- 🗺️ **Second screen:** the sector map or Samus's status on the bottom screen of dual-screen devices (AYN Thor) or in a second window on PC.
-- ⏩ **Fast-forward** (x2 to x10, hold or toggle).
-- 🎮 **Keyboard and gamepad** with remappable buttons and rumble.
-- 🌍 **Europe and USA** builds. The European version keeps its five languages.
-- 🔊 **The original sound engine**, translated to C.
-- 🚫 **No BIOS and no emulator needed.**
-
-## 📊 Status
-
-- Everything the decompilation still had in assembly has been translated to C
-  (`port/decomp/`), and every function has been compared against the original.
-- Tested on PC with both ROMs: all 381 rooms of the station and the six
-  sectors, the cutscenes and the conversations with the computer, the menus,
-  saving and loading, game over, the ending and the credits.
-- 🚧 It still needs thorough testing on Android and a full playthrough by
-  hand. Details in [docs/ROADMAP.md](docs/ROADMAP.md).
-
-## 💽 You need your own ROM
-
-Each build only accepts its own region's ROM:
-
-| Region | File | SHA-1 |
+| | Normal | Old |
 |---|---|---|
-| EU | Metroid Fusion (Europe) | `cc46d54b70c1ee38c856ee6e58ec712136763389` |
-| US | Metroid Fusion (USA) | `ca33f4348c2c05dd330d37b97e2c5a69531dfe87` |
+| For | New 3DS, New 3DS XL, New 2DS XL | Old 3DS, 3DS XL, 2DS (also runs on a New one) |
+| CPU | 804 MHz mode | 268 MHz, like the original console |
+| Saves, states and settings | the same files in both versions | |
 
-## 🚀 Installation (Android)
+On the HOME Menu they are two separate apps, so one does not replace the other.
 
-Download `Metroid_Fusion-eu.apk` or `Metroid_Fusion-us.apk` from the
-**[latest release](https://github.com/kalasyan/metroid-fs-recomp/releases/latest)**,
-install the one for your region and pick your ROM when you open it. ▶️
+## What this port adds
 
-Builds of every change to `main` are also in
-**[Actions → build](https://github.com/kalasyan/metroid-fs-recomp/actions/workflows/build.yml)**
-(the `mf-android-apk` artifact of the latest run).
+- **Full screen:** the top view shows more of the room on both sides. The normal picture and the original 1:1 one are
+  also there.
+- **A live map on the touch screen:** drag it, tap twice to zoom, use the arrows for the other sectors. A button shows
+  the objective.
+- **Missiles and power bombs** switch on and off with a tap, without holding R.
+- **A SAMUS page** with the equipment, and **an ITENS page** with the tanks of each area, taken and in total.
+- **Save states,** each with a picture.
+- **Brazilian Portuguese** for all the texts, or the original English.
+- **Skipping the story** of a new game with START.
+- **The HUD** on top, as in the original, or only on the touch screen.
 
-## 🕹️ Controls
+## Installing
 
-> 💡 The **options menu** pauses the game and opens with **Esc**. From there
-> you can remap every button, manage quick saves, change the video filter,
-> set the fast-forward speed and edit the touch controls.
+You need a 3DS with custom firmware (Luma3DS).
 
-| GBA | Keyboard |
-| --- | --- |
-| A / B | X / Z |
-| L / R | A / S |
-| Start / Select | Enter / Backspace |
-| D-pad | arrow keys |
-| Fast-forward | Tab |
-| Quick save / load | F5 / F8 |
+1. Install the `.cia` for your console with FBI, or copy the `.3dsx` to `sdmc:/3ds/` and open it in the Homebrew
+   Launcher.
+2. Copy your ROM to the SD card, with this name:
 
-## 🔨 Building from source
+   ```
+   sdmc:/3ds/MetroidFusion3DS/mf_us.gba
+   ```
 
-### Android
+   Only the **USA** version is accepted. Its SHA-1 is `ca33f4348c2c05dd330d37b97e2c5a69531dfe87`.
+3. Sound needs the console's DSP firmware at `sdmc:/3ds/dspfirm.cdc`. Without it the game runs silent.
 
-You need JDK 17 and the Android SDK with NDK 27.2.12479018:
+The save (`mf.sav`), the states and the settings are kept in the ROM's folder. `mf.sav` has the cartridge's format, the
+same one emulators use.
 
-```sh
-cd android
-./gradlew assembleEuRelease   # or assembleUsRelease
-```
+## Controls
 
-### PC (Linux, Windows, macOS)
+- **D-Pad or Circle Pad:** move.
+- **A / B:** jump and shoot. MENU > CONTROLES swaps them.
+- **R (or ZR):** hold it for missiles or power bombs. MENU > CONTROLES makes it switch them on and off.
+- **L (or ZL):** aim diagonally.
+- **START:** pause. In the story of a new game, it offers to skip it.
+- **Touch screen:** MAPA (map), SAMUS and MENU.
 
-You need CMake, Ninja, a C compiler (clang or gcc) and Python 3. SDL3 is
-downloaded automatically if it is not installed.
+## Known limits
 
-```sh
-cmake -B build -G Ninja -DMF_REGION=eu    # or us
-ninja -C build
-./build/mf [path/to/rom.gba]
-```
+- The **Old version has not been tested on an Old 3DS** yet, only on a New 2DS XL at 268 MHz. That is an approximation:
+  reports from Old 3DS owners are welcome.
+- Conversations, menus and the story have no picture past the GBA's width, so they are stretched a little to fill the
+  screen.
+- The touch screen's pages are in Portuguese even when the game is in English.
+- This is a fan project, **not affiliated with or endorsed by Nintendo**.
 
-Without a path, the program looks for `mf_eu.gba` / `mf_us.gba` next to the
-executable or opens a file picker. `-DMF_HOST=headless` builds `mf_headless`,
-a windowless version for testing that dumps screenshots.
+## Building
 
-### Testing
-
-[docs/PORT.md](docs/PORT.md) explains the `MF_WARP` mode. It jumps to any
-room, cutscene or menu with all equipment, and that is how the whole game has
-been tested without playing it.
-
-### GBA ROM (decompilation)
-
-The decompilation tree still builds the original US ROM, byte-for-byte
-identical, with [agbcc](https://github.com/pret/agbcc) and
-`binutils-arm-none-eabi`:
+With [devkitPro](https://devkitpro.org/wiki/Getting_Started) and its `3ds-dev` group:
 
 ```sh
-cp your_us_rom.gba mf_us_baserom.gba
-python3 tools/extractor.py
-make -j
-sha1sum mf_us.gba   # ca33f4348c2c05dd330d37b97e2c5a69531dfe87
+cd platform/3ds
+make -j                    # normal version, .3dsx
+make -j FORCE_OLD3DS=1     # Old version, .3dsx
+make -j cia                # .cia (Linux x86-64)
 ```
 
-The port's changes are under `#ifdef PLATFORM_PC`, so they do not affect that
-build. Full agbcc installation instructions are in the
-[metroidret/mf README](https://github.com/metroidret/mf#readme).
+No ROM is needed to build, and none may enter the repository.
+[.github/workflows/3ds.yml](.github/workflows/3ds.yml) builds both versions on every push, and a `vX.Y.Z` tag publishes
+a Release. The last number of the version can be at most 15 (a limit of the `.cia`).
 
-## 🙏 Credits and licenses
+The 3DS code is in `platform/3ds`. The tests are described in [docs/PORT.md](docs/PORT.md), and the original project's
+README is [docs/README-upstream.md](docs/README-upstream.md).
 
-- Decompilation: [metroidret/mf](https://github.com/metroidret/mf)
-  ([Discord](https://discord.gg/2MGB9Xbr9y)), MIT ([LICENSE](LICENSE)).
-- Port layer: GPL-3.0 ([port/LICENSE](port/LICENSE)).
-- Software PPU: [Project Picori](https://github.com/999sian/tmc).
-- Sister project: [metroid-zm-recomp](https://github.com/kalasyan/metroid-zm-recomp) (Metroid: Zero Mission).
+**AI notice:** this port was made with the help of Anthropic's Claude, which wrote most of the code, under the direction
+and with the testing of Nerqs. The original project says the same of its own code.
 
-Metroid Fusion is a trademark of Nintendo. This project is not affiliated with
-Nintendo and does not distribute any game data.
+## Credits and licenses
+
+- [Nerqs](https://github.com/Nerqs): this port (touch screen, full screen, save states, Old version, translation).
+- [kalasyan](https://github.com/kalasyan/metroid-fs-recomp): the native port this one is based on (GPL-3.0).
+- [metroidret](https://github.com/metroidret/mf): the game's decompilation (MIT).
+- [tinaut1986](https://github.com/tinaut1986/mzm): the 3DS GPU renderer, from the Zero Mission port (GPL-3.0).
+- [Project Picori](https://github.com/999sian/tmc): the software renderer.
+
+The port is under the [GPL-3.0](port/LICENSE); the decompilation's parts are under the [MIT license](LICENSE). Metroid
+Fusion is © Nintendo. This repository does not contain the ROM.
