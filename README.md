@@ -52,6 +52,13 @@ On the HOME Menu they are two separate apps, so one does not replace the other.
 
 You need a 3DS with custom firmware (Luma3DS).
 
+**With the camera:** in FBI, open Remote Install > Scan QR Code and point it at the code for your console. It downloads
+and installs the latest version.
+
+| New 3DS / New 2DS | Old 3DS / 3DS XL / 2DS |
+| :---: | :---: |
+| <img src="docs/qr/new.png" width="220" alt="QR code of the New version"> | <img src="docs/qr/old.png" width="220" alt="QR code of the Old version"> |
+
 1. Install the `.cia` for your console with FBI, or copy the `.3dsx` to `sdmc:/3ds/` and open it in the Homebrew
    Launcher.
 2. Copy your ROM to the SD card, with this name:
