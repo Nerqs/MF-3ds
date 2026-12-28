@@ -13,7 +13,7 @@ português do Brasil.
 **A ROM não vem junto.** Você precisa da sua própria cópia de Metroid Fusion (EUA).
 
 <p align="center">
-  <img src="docs/screenshots/pt-play-map.png" width="270" alt="Samus atirando no Setor 1, com o mapa do setor na tela de baixo">
+  <img src="docs/screenshots/pt-play-map.png" width="270" alt="Samus atirando no Setor 1, com o mapa do setor e os SPOILERS ligados na tela de baixo">
   <img src="docs/screenshots/pt-play-samus.png" width="270" alt="Setor 4 na tela de cima, com os equipamentos da Samus na tela de baixo">
   <img src="docs/screenshots/pt-talk.png" width="270" alt="Conversa com o computador, em português">
 </p>
@@ -40,6 +40,7 @@ No menu HOME elas são dois apps separados, então uma não substitui a outra.
   original 1:1.
 - **Mapa ao vivo na tela de baixo:** arraste para mover, dois toques dão zoom e as setas mostram os outros setores. Um
   botão mostra o objetivo.
+- **SPOILERS** (opcional, MENU > JOGO): mostra a área inteira e onde está cada tanque que falta.
 - **Mísseis e power bombs** ligam e desligam por toque, sem segurar o R.
 - **Página SAMUS** com os equipamentos e **página ITENS** com os tanques de cada área, pegos e no total.
 - **Estados salvos,** cada um com uma imagem.

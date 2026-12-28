@@ -45,14 +45,24 @@ jobs:
           name: MetroidFusion3DS
           path: dist/*
 
+      - name: Release notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          # What is new, when docs/releases/ has a file for the tag, then how to install.
+          touch notes.md
+          if [ -f "docs/releases/$GITHUB_REF_NAME.md" ]; then cat "docs/releases/$GITHUB_REF_NAME.md" > notes.md; fi
+          cat >> notes.md <<'EOF'
+          - `MetroidFusion3DS`: New 3DS and New 2DS.
+          - `MetroidFusion3DS-old`: the light version for Old 3DS, 3DS XL and 2DS.
+
+          Install a .cia with FBI, or copy a .3dsx to /3ds/ for the Homebrew Launcher.
+          The ROM is not included: put your own Metroid Fusion (USA) at sdmc:/3ds/MetroidFusion3DS/mf_us.gba.
+          EOF
+
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
-          body: |
-            - `MetroidFusion3DS`: New 3DS and New 2DS.
-            - `MetroidFusion3DS-old`: the light version for Old 3DS, 3DS XL and 2DS.
-
-            Install a .cia with FBI, or copy a .3dsx to /3ds/ for the Homebrew Launcher.
-            The ROM is not included: put your own Metroid Fusion (USA) at sdmc:/3ds/MetroidFusion3DS/mf_us.gba.
+          body_path: notes.md

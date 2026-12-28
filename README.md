@@ -13,7 +13,7 @@ It is a fork of [kalasyan/metroid-fs-recomp](https://github.com/kalasyan/metroid
 **The ROM is not included.** You need your own copy of Metroid Fusion (USA).
 
 <p align="center">
-  <img src="docs/screenshots/en-play-map.png" width="270" alt="Samus firing in Sector 1, with the sector's map on the touch screen">
+  <img src="docs/screenshots/en-play-map.png" width="270" alt="Samus firing in Sector 1, with the sector's map and SPOILERS on the touch screen">
   <img src="docs/screenshots/en-play-samus.png" width="270" alt="Sector 4 on the top screen, with Samus' equipment on the touch screen">
   <img src="docs/screenshots/en-talk.png" width="270" alt="A conversation with the computer">
 </p>
@@ -40,6 +40,7 @@ On the HOME Menu they are two separate apps, so one does not replace the other.
   also there.
 - **A live map on the touch screen:** drag it, tap twice to zoom, use the arrows for the other sectors. A button shows
   the objective.
+- **SPOILERS** (optional, MENU > GAME): shows the whole area and where each tank still to be taken is.
 - **Missiles and power bombs** switch on and off with a tap, without holding R.
 - **A SAMUS page** with the equipment, and **an ITEMS page** with the tanks of each area, taken and in total.
 - **Save states,** each with a picture.
