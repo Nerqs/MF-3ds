@@ -31,7 +31,7 @@ No menu HOME elas são dois apps separados, então uma não substitui a outra.
 - **Mísseis e power bombs** ligam e desligam por toque, sem segurar o R.
 - **Página SAMUS** com os equipamentos e **página ITENS** com os tanques de cada área, pegos e no total.
 - **Estados salvos,** cada um com uma imagem.
-- **Português do Brasil** em todos os textos, ou o inglês original.
+- **Português do Brasil** em todos os textos, também na tela de toque, ou o inglês original (MENU > JOGO).
 - **Pular a história** de um jogo novo com START.
 - **HUD** em cima, como no original, ou só na tela de baixo.
 
@@ -67,7 +67,6 @@ mesmo dos emuladores.
   quem tem um Old 3DS são bem-vindos.
 - Conversas, menus e a história não têm imagem além da largura do GBA, então são esticados um pouco para preencher a
   tela.
-- As páginas da tela de toque estão em português mesmo com o jogo em inglês.
 - É um projeto de fã, **sem ligação com a Nintendo** e sem o apoio dela.
 
 ## Compilar

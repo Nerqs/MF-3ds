@@ -107,6 +107,12 @@ static bool sHeldR;
 static const char* sVersion = "";
 static const char* sConsole = "";
 
+// The words of this screen follow the game's language.
+static const char* T(const char* portuguese, const char* english)
+{
+    return gPortBottomSettings.language == PORT_LANGUAGE_PT_BR ? portuguese : english;
+}
+
 // ---- graphics, once ----------------------------------------------------------------
 
 static bool sReady;
@@ -388,7 +394,7 @@ static void DrawFrame(const View* v, const char* title)
 
 static void DrawTabs(const View* v)
 {
-    static const char* const names[] = { "MAPA", "SAMUS", "MENU" };
+    const char* const names[] = { T("MAPA", "MAP"), "SAMUS", "MENU" };
 
     Fill(0, PANEL_H, W, H - PANEL_H, RGB(8, 8, 24));
     if (v->title) {
@@ -410,7 +416,7 @@ static const char* AreaTitle(int area)
 {
     static const char* const names[] = { "MAIN DECK",    "SECTOR 1 SRX", "SECTOR 2 TRO", "SECTOR 3 PYR",
                                          "SECTOR 4 AQA", "SECTOR 5 ARC", "SECTOR 6 NOC" };
-    return area >= 0 && area < 7 ? names[area] : "MAPA";
+    return area >= 0 && area < 7 ? names[area] : T("MAPA", "MAP");
 }
 
 static bool IsBlank(unsigned entry)
@@ -528,9 +534,9 @@ static void DrawObjective(const View* v)
     Fill(20, 58, 280, 104, PANEL_EDGE);
     Fill(21, 59, 278, 102, PANEL);
     Fill(21, 59, 278, 13, CYAN);
-    Small(27, 61, "OBJETIVO", NAVY);
+    Small(27, 61, T("OBJETIVO", "OBJECTIVE"), NAVY);
     if (!p[0] || p[0] == 0xFF00) {
-        Big(left, y, "Nenhum objetivo agora.", TEXT_ON, DARK);
+        Big(left, y, T("Nenhum objetivo agora.", "No objective now."), TEXT_ON, DARK);
         return;
     }
     // Word by word: the game's own lines are for a wider space.
@@ -567,7 +573,7 @@ static void DrawEnergy(const View* v)
 
     Fill(x - 1, y - 1, w + 2, h + 2, PANEL_EDGE);
     Fill(x, y, w, h, PANEL);
-    Big(x + 8, y + 5, "ENERGIA", CYAN, DARK);
+    Big(x + 8, y + 5, T("ENERGIA", "ENERGY"), CYAN, DARK);
     snprintf(text, sizeof(text), "%02d", v->s.energy % 100);
     Big(x + 72, y + 5, text, v->s.energy < 30 ? RGB(248, 72, 72) : RGB(248, 248, 248), DARK);
     for (int i = 0; i < tanks; i++) {
@@ -606,7 +612,7 @@ static void DrawMap(const View* v)
         ArmButton(v, 74, v->armBombs, v->pressed == HIT_POWER_BOMBS, 169, v->s.powerBombs);
     if (v->settings.hudBelow && v->s.maxEnergy > 0)
         DrawEnergy(v);
-    PlateText(14, 176, 84, 25, v->objective, v->pressed == HIT_OBJECTIVE, "OBJETIVO");
+    PlateText(14, 176, 84, 25, v->objective, v->pressed == HIT_OBJECTIVE, T("OBJETIVO", "OBJECTIVE"));
     if (v->objective)
         DrawObjective(v);
 }
@@ -720,7 +726,7 @@ static void DrawTitle(const View* v)
     }
     DrawFrame(v, "METROID FUSION");
     if (v->intro) {
-        const char* s = v->settings.language == PORT_LANGUAGE_PT_BR ? "START: pular a história" : "START: skip the story";
+        const char* s = T("START: pular a história", "START: skip the story");
         const int w = BigWidth(s);
         Chamfer((W - w) / 2 - 10, 170, w + 20, 22, 4, PANEL_EDGE);
         Chamfer((W - w) / 2 - 9, 171, w + 18, 20, 4, PANEL);
@@ -787,12 +793,16 @@ typedef struct Row {
 
 #define MAX_ROWS 8
 
-static const char* const sMenuNames[MENU_COUNT] = { "ESTADOS SALVOS", "CONTROLES", "JOGO", "TELA", "SOM", "ITENS", "GERAL" };
-
-static const char* const sPictureNames[PORT_PICTURE_COUNT] = { "Tela inteira", "Normal", "Original 1:1" };
+static const char* MenuName(int menu)
+{
+    const char* const names[MENU_COUNT] = { T("ESTADOS SALVOS", "SAVE STATES"), T("CONTROLES", "CONTROLS"), T("JOGO", "GAME"),
+                                            T("TELA", "SCREEN"), T("SOM", "SOUND"), T("ITENS", "ITEMS"), T("GERAL", "GENERAL") };
+    return names[menu];
+}
 
 static int MenuRows(int menu, PortBottomSettings* set, Row* rows)
 {
+    const char* const pictures[PORT_PICTURE_COUNT] = { T("Tela inteira", "Full screen"), "Normal", "Original 1:1" };
     int n = 0;
 
     memset(rows, 0, sizeof(Row) * MAX_ROWS);
@@ -806,25 +816,25 @@ static int MenuRows(int menu, PortBottomSettings* set, Row* rows)
     } while (0)
     switch (menu) {
     case MENU_CONTROLS:
-        ROW("Pular / atirar", &set->swapButtons, 2, set->swapButtons ? "B / A" : "A / B");
-        ROW("Botão R", &set->armToggle, 2, set->armToggle ? "Liga e desliga" : "Segurar");
-        ROW("Mirar na diagonal", NULL, 0, "L ou ZL");
-        ROW("Pausar", NULL, 0, "START");
+        ROW(T("Pular / atirar", "Jump / shoot"), &set->swapButtons, 2, set->swapButtons ? "B / A" : "A / B");
+        ROW(T("Botão R", "R button"), &set->armToggle, 2, "%s", set->armToggle ? T("Liga e desliga", "On and off") : T("Segurar", "Hold"));
+        ROW(T("Mirar na diagonal", "Aim diagonally"), NULL, 0, "%s", T("L ou ZL", "L or ZL"));
+        ROW(T("Pausar", "Pause"), NULL, 0, "START");
         break;
     case MENU_GAME:
-        ROW("SPOILERS (mapa todo)", &set->spoilers, 2, set->spoilers ? "Sim" : "Não");
-        ROW("Idioma", &set->language, PORT_LANGUAGE_COUNT, set->language == PORT_LANGUAGE_PT_BR ? "Português" : "English");
+        ROW(T("SPOILERS (mapa todo)", "SPOILERS (whole map)"), &set->spoilers, 2, "%s", set->spoilers ? T("Sim", "Yes") : T("Não", "No"));
+        ROW(T("Idioma", "Language"), &set->language, PORT_LANGUAGE_COUNT, set->language == PORT_LANGUAGE_PT_BR ? "Português" : "English");
         break;
     case MENU_SCREEN:
-        ROW("Imagem", &set->picture, PORT_PICTURE_COUNT, "%s", sPictureNames[set->picture]);
-        ROW("HUD", &set->hudBelow, 2, set->hudBelow ? "Só embaixo" : "Em cima");
+        ROW(T("Imagem", "Picture"), &set->picture, PORT_PICTURE_COUNT, "%s", pictures[set->picture]);
+        ROW("HUD", &set->hudBelow, 2, "%s", set->hudBelow ? T("Só embaixo", "Below only") : T("Em cima", "On top"));
         break;
     case MENU_SOUND:
         ROW("Volume", &set->volume, 11, "%d", set->volume);
         break;
     case MENU_ABOUT:
-        ROW("Versão", NULL, 0, "%s", sVersion);
-        ROW("Modo", NULL, 0, "%s", sConsole);
+        ROW(T("Versão", "Version"), NULL, 0, "%s", sVersion);
+        ROW(T("Modo", "Mode"), NULL, 0, "%s", sConsole);
         break;
     }
 #undef ROW
@@ -860,14 +870,14 @@ static void DrawRow(int i, const char* name, const char* value, bool active, boo
 static const char* StateArea(int area)
 {
     static const char* const names[] = { "MAIN DECK", "SECTOR 1", "SECTOR 2", "SECTOR 3", "SECTOR 4", "SECTOR 5", "SECTOR 6" };
-    return area >= 0 && area < 7 ? names[area] : "CENA";
+    return area >= 0 && area < 7 ? names[area] : T("CENA", "SCENE");
 }
 
 // NULL: it can be loaded.
 static const char* StateProblem(const PortStateInfo* s)
 {
-    return s->state == PORT_STATE_WRITING ? "GRAVANDO" : s->state == PORT_STATE_FAILED ? "ERRO AO GRAVAR" :
-        s->state == PORT_STATE_OTHER_VERSION ? "OUTRA VERSAO" : NULL;
+    return s->state == PORT_STATE_WRITING ? T("GRAVANDO", "SAVING") : s->state == PORT_STATE_FAILED ? T("ERRO AO GRAVAR", "NOT SAVED") :
+        s->state == PORT_STATE_OTHER_VERSION ? T("OUTRA VERSAO", "OLD VERSION") : NULL;
 }
 
 static void DrawStateList(const View* v)
@@ -875,11 +885,11 @@ static void DrawStateList(const View* v)
     char text[40];
 
     if (v->title)
-        Big(W / 2 - BigWidth("Entre no jogo para salvar") / 2, 26, "Entre no jogo para salvar", RGB(88, 136, 208), DARK);
+        Big(W / 2 - BigWidth(T("Entre no jogo para salvar", "Start a game to save")) / 2, 26, T("Entre no jogo para salvar", "Start a game to save"), RGB(88, 136, 208), DARK);
     else
-        PlateText(ROW_X, 21, ROW_W, 26, true, v->pressed == HIT_STATE_NEW, "+ NOVO");
+        PlateText(ROW_X, 21, ROW_W, 26, true, v->pressed == HIT_STATE_NEW, T("+ NOVO", "+ NEW"));
     if (v->stateCount == 0)
-        Big(W / 2 - BigWidth("Nenhum estado salvo") / 2, 98, "Nenhum estado salvo", CYAN, DARK);
+        Big(W / 2 - BigWidth(T("Nenhum estado salvo", "No save states")) / 2, 98, T("Nenhum estado salvo", "No save states"), CYAN, DARK);
     for (int i = 0; i < STATE_CARDS && v->stateFirst + i < v->stateCount; i++) {
         const PortStateInfo* s = &v->cards[i];
         const int y = CARD_Y(i);
@@ -912,7 +922,7 @@ static void DrawStateList(const View* v)
 
 static void DrawStateDetail(const View* v)
 {
-    static const char* const names[] = { "CARREGAR", "SUBSTITUIR", "APAGAR" };
+    const char* const names[] = { T("CARREGAR", "LOAD"), T("SUBSTITUIR", "REPLACE"), T("APAGAR", "DELETE") };
     const PortStateInfo* s = &v->state;
     const char* problem = StateProblem(s);
     const int x = SHOT_X + PORT_STATE_SHOT_W + 9;
@@ -928,7 +938,7 @@ static void DrawStateDetail(const View* v)
         }
     } else {
         Fill(SHOT_X, SHOT_Y, PORT_STATE_SHOT_W, PORT_STATE_SHOT_H, DARK);
-        Big(SHOT_X + (PORT_STATE_SHOT_W - BigWidth("Sem imagem")) / 2, SHOT_Y + 52, "Sem imagem", RGB(88, 136, 208), DARK);
+        Big(SHOT_X + (PORT_STATE_SHOT_W - BigWidth(T("Sem imagem", "No picture"))) / 2, SHOT_Y + 52, T("Sem imagem", "No picture"), RGB(88, 136, 208), DARK);
     }
 
     Fill(x - 4, SHOT_Y - 1, W - 13 - (x - 4), PORT_STATE_SHOT_H + 2, PANEL_EDGE);
@@ -952,13 +962,13 @@ static void DrawStateDetail(const View* v)
     for (int i = 0; i < 3; i++) {
         const int hit = HIT_STATE_LOAD + i;
         if (i == 0 && problem) {
-            Small(16, STATE_BUTTON_Y + 9, s->state == PORT_STATE_OTHER_VERSION ? "OUTRA VERSAO" : problem, RGB(248, 224, 64));
+            Small(16, STATE_BUTTON_Y + 9, problem, RGB(248, 224, 64));
             continue;
         }
         if (i == 1 && v->title)
             continue; // nothing to save yet
         PlateText(12 + i * 100, STATE_BUTTON_Y, 96, 26, v->stateArmed == hit, v->pressed == hit,
-                  v->stateArmed == hit ? "CONFIRMA?" : names[i]);
+                  v->stateArmed == hit ? T("CONFIRMA?", "SURE?") : names[i]);
     }
 }
 
@@ -976,13 +986,13 @@ static void DrawTanks(const View* v)
 {
     static const char* const names[PORT_TANK_AREAS + 1] = { "MAIN DECK", "SECTOR 1", "SECTOR 2", "SECTOR 3", "SECTOR 4",
                                                             "SECTOR 5", "SECTOR 6", "TOTAL" };
-    static const char* const heads[] = { "ENERGIA", "MISSIL", "BOMBA", "TOTAL" };
+    const char* const heads[] = { T("ENERGIA", "ENERGY"), T("MISSIL", "MISSILE"), T("BOMBA", "BOMB"), "TOTAL" };
     static const int columns[] = { 124, 184, 236, 282 };
     static const uint32_t inks[] = { RGB(248, 224, 64), RGB(248, 128, 160), RGB(144, 184, 248), RGB(248, 248, 248) };
     int got[PORT_TANK_KINDS + 1] = { 0 }, all[PORT_TANK_KINDS + 1] = { 0 };
 
     if (v->s.area < 0) {
-        Big(W / 2 - BigWidth("Entre no jogo para ver os itens") / 2, 90, "Entre no jogo para ver os itens", CYAN, DARK);
+        Big(W / 2 - BigWidth(T("Entre no jogo para ver os itens", "Start a game to see the items")) / 2, 90, T("Entre no jogo para ver os itens", "Start a game to see the items"), CYAN, DARK);
         return;
     }
     Fill(13, 19, 294, 151, PANEL_EDGE);
@@ -1017,7 +1027,7 @@ static void DrawMenu(View* v)
     }
     if (v->menu == MENU_ROOT) {
         for (int i = 0; i < MENU_COUNT; i++)
-            DrawRow(i, sMenuNames[i], NULL, true, v->pressed == HIT_ROW + i);
+            DrawRow(i, MenuName(i), NULL, true, v->pressed == HIT_ROW + i);
         DrawFrame(v, "MENU");
         return;
     }
@@ -1026,21 +1036,21 @@ static void DrawMenu(View* v)
             DrawStateDetail(v);
         else
             DrawStateList(v);
-        PlateText(W / 2 - 50, 174, 100, 25, false, v->pressed == HIT_BACK, "VOLTAR");
-        DrawFrame(v, "ESTADOS SALVOS");
+        PlateText(W / 2 - 50, 174, 100, 25, false, v->pressed == HIT_BACK, T("VOLTAR", "BACK"));
+        DrawFrame(v, MenuName(MENU_STATES));
         return;
     }
     if (v->menu == MENU_ITEMS) {
         DrawTanks(v);
-        PlateText(W / 2 - 50, 174, 100, 25, false, v->pressed == HIT_BACK, "VOLTAR");
-        DrawFrame(v, "ITENS");
+        PlateText(W / 2 - 50, 174, 100, 25, false, v->pressed == HIT_BACK, T("VOLTAR", "BACK"));
+        DrawFrame(v, MenuName(MENU_ITEMS));
         return;
     }
     Row rows[MAX_ROWS];
     const int n = MenuRows(v->menu, &v->settings, rows);
     for (int i = 0; i < n; i++)
         DrawRow(i, rows[i].name, rows[i].value, rows[i].setting != NULL, v->pressed == HIT_ROW + i);
-    PlateText(W / 2 - 50, 174, 100, 25, false, v->pressed == HIT_BACK, "VOLTAR");
+    PlateText(W / 2 - 50, 174, 100, 25, false, v->pressed == HIT_BACK, T("VOLTAR", "BACK"));
     DrawFrame(v, "MENU");
 }
 
@@ -1168,9 +1178,8 @@ void Port_BottomDraw(uint32_t* pixels, int pitch)
 
 int Port_BottomSkipText(uint32_t* pixels, int pitch)
 {
-    const bool pt = gPortBottomSettings.language == PORT_LANGUAGE_PT_BR;
-    const char* question = pt ? "Pular a história?" : "Skip the story?";
-    const char* const answers[] = { pt ? "A: sim" : "A: yes", pt ? "B: não" : "B: no" };
+    const char* question = T("Pular a história?", "Skip the story?");
+    const char* const answers[] = { T("A: sim", "A: yes"), T("B: não", "B: no") };
     const int w = 240;
 
     if (!Prepare())
@@ -1188,7 +1197,7 @@ int Port_BottomSkipText(uint32_t* pixels, int pitch)
 
 int Port_BottomPausedText(uint32_t* pixels, int pitch)
 {
-    const char* s = "PAUSADO";
+    const char* s = T("PAUSADO", "PAUSED");
     const int w = BigWidth(s) * 2 + 40;
     int x = 20;
 

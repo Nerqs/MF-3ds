@@ -11,8 +11,8 @@ DEVKITARM ?= $(DEVKITPRO)/devkitARM
 
 REGION       ?= us
 FORCE_OLD3DS ?= 0
-VERSION      ?= 0.1.0
-TITLE        ?= MF TESTE 16
+VERSION      ?= 0.1.1
+TITLE        ?= MF TESTE 17
 AUTHOR       := Nerqs, kalasyan, tinaut1986, metroidret
 ROOT         := ../..
 BUILD        := build/$(REGION)$(if $(filter 1,$(FORCE_OLD3DS)),-old)$(SUFFIX)

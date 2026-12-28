@@ -29,9 +29,9 @@ On the HOME Menu they are two separate apps, so one does not replace the other.
 - **A live map on the touch screen:** drag it, tap twice to zoom, use the arrows for the other sectors. A button shows
   the objective.
 - **Missiles and power bombs** switch on and off with a tap, without holding R.
-- **A SAMUS page** with the equipment, and **an ITENS page** with the tanks of each area, taken and in total.
+- **A SAMUS page** with the equipment, and **an ITEMS page** with the tanks of each area, taken and in total.
 - **Save states,** each with a picture.
-- **Brazilian Portuguese** for all the texts, or the original English.
+- **Brazilian Portuguese** for all the texts, touch screen included, or the original English (MENU > GAME).
 - **Skipping the story** of a new game with START.
 - **The HUD** on top, as in the original, or only on the touch screen.
 
@@ -56,11 +56,11 @@ same one emulators use.
 ## Controls
 
 - **D-Pad or Circle Pad:** move.
-- **A / B:** jump and shoot. MENU > CONTROLES swaps them.
-- **R (or ZR):** hold it for missiles or power bombs. MENU > CONTROLES makes it switch them on and off.
+- **A / B:** jump and shoot. MENU > CONTROLS swaps them.
+- **R (or ZR):** hold it for missiles or power bombs. MENU > CONTROLS makes it switch them on and off.
 - **L (or ZL):** aim diagonally.
 - **START:** pause. In the story of a new game, it offers to skip it.
-- **Touch screen:** MAPA (map), SAMUS and MENU.
+- **Touch screen:** MAP, SAMUS and MENU.
 
 ## Known limits
 
@@ -68,7 +68,6 @@ same one emulators use.
   reports from Old 3DS owners are welcome.
 - Conversations, menus and the story have no picture past the GBA's width, so they are stretched a little to fill the
   screen.
-- The touch screen's pages are in Portuguese even when the game is in English.
 - This is a fan project, **not affiliated with or endorsed by Nintendo**.
 
 ## Building
