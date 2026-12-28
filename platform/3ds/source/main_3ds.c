@@ -464,6 +464,7 @@ const int16_t* gMfLineH[4];
 const int16_t* gMfLineV[4];
 const uint16_t* gMfLineBackdrop;
 const uint16_t* gMfLineWin1;
+int gMfLineWinIn;
 bool gMfObjWindow;
 bool gMfInPlay;
 extern s16 gMainGameMode; // the game's
@@ -645,20 +646,25 @@ static bool BlendingFits(const uint8_t* io)
     return true;
 }
 
-// WIN1H on every line, or NULL if it covers the whole screen. *ok is cleared when more
+// WIN1H on every line, or WIN0H if that is the one that changes; NULL if it covers
+// the whole screen. *ok is cleared when more
 // than that window has a say in the picture, or sprites get brighter or darker
 // (that is part of their tiles, the same on both sides of the window).
 static const uint16_t* LineWindow(const PortFrameLines* lines, bool* ok)
 {
     static uint16_t window[GBA_SCREEN_HEIGHT];
     const uint8_t* io = lines->io[0];
-    const int top = io[0x47], bottom = io[0x46] > GBA_SCREEN_HEIGHT ? GBA_SCREEN_HEIGHT : io[0x46];
-    bool changes = false;
+    bool changes = false, win0 = false;
 
-    if (!(io[1] & 0x40))
+    for (int y = 1; y < GBA_SCREEN_HEIGHT && (io[1] & 0x20); y++)
+        win0 |= memcmp(&lines->io[y][0x40], &io[0x40], 2) != 0;
+    if (!win0 && !(io[1] & 0x40))
         return NULL;
+    const uint8_t* v = &io[win0 ? 0x44 : 0x46];
+    const int top = v[1], bottom = v[0] > GBA_SCREEN_HEIGHT ? GBA_SCREEN_HEIGHT : v[0];
+    gMfLineWinIn = win0 ? 0x48 : 0x49;
     for (int y = 0; y < GBA_SCREEN_HEIGHT; y++) {
-        memcpy(&window[y], &lines->io[y][0x42], sizeof(window[y]));
+        memcpy(&window[y], &lines->io[y][win0 ? 0x40 : 0x42], sizeof(window[y]));
         changes |= window[y] != window[0];
     }
     if (!changes && (window[0] == 0x00F0 && top == 0 && bottom == GBA_SCREEN_HEIGHT))
@@ -670,7 +676,7 @@ static const uint16_t* LineWindow(const PortFrameLines* lines, bool* ok)
         if (y < top || y >= bottom)
             window[y] = 0;
     }
-    if ((io[1] & 0xA0) || ((io[0x50] & 0x10) && (io[0x50] & 0x80)))
+    if ((io[1] & (win0 ? 0xC0 : 0xA0)) || ((io[0x50] & 0x10) && (io[0x50] & 0x80)))
         *ok = false;
     return window;
 }
@@ -1233,6 +1239,14 @@ void Port_HostFrameBoundary(void)
 
     if (States_Update(false))
         sPauseWanted = false;
+#if defined(PORT_DEV_COMPARE) || defined(PORT_DEV_FRAMES)
+    static bool sStageSet;
+    if (!sStageSet && getenv("MF_INTRO_STAGE") && Port_IntroPlaying()) { // that scene of the story
+        sStageSet = true;
+        const int stage = atoi(getenv("MF_INTRO_STAGE")); // 83: scene 8, stage 3
+        Port_IntroSetStage(stage / 10, stage % 10);
+    }
+#endif
     if (sSkipWanted) {
         sSkipWanted = false;
         if (Port_IntroPlaying())

@@ -49,3 +49,11 @@ void Port_IntroSkip(void)
     FadeAllSounds(15);
     FadeMusic(15);
 }
+
+void Port_IntroSetStage(s32 scene, s32 stage)
+{
+    INTRO_DATA.stage = stage;
+    INTRO_DATA.subStage = 0;
+    INTRO_DATA.timer = 0;
+    gSubGameMode1 = scene;
+}

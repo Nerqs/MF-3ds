@@ -176,10 +176,10 @@ static void ReplayLine(int line)
 static const uint32_t* DrawPicture(int* width)
 {
     // The registers that have to stay as they are: all but DISPSTAT/VCOUNT, and
-    // the BG scrolls and WIN1H (compared by the host).
+    // the BG scrolls, WIN0H and WIN1H (compared by the host).
     static const struct {
         uint8_t from, to;
-    } same[] = { { 0x00, 0x04 }, { 0x08, 0x10 }, { 0x20, 0x42 }, { 0x44, PORT_LINE_IO_BYTES } };
+    } same[] = { { 0x00, 0x04 }, { 0x08, 0x10 }, { 0x20, 0x40 }, { 0x44, PORT_LINE_IO_BYTES } };
 
     sLines.otherChanges = false;
     for (int line = 0; line < GBA_SCREEN_HEIGHT; line++) {

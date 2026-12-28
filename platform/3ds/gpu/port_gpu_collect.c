@@ -4080,7 +4080,7 @@ void Port_GpuRenderer_CollectFrame(void) {
     /* Metroid Fusion: WIN1 has another width on each line (the power bomb). The
      * draw loop goes over the items once for each side of its edge. */
     if (gMfLineWin1) {
-        const uint8_t in = gIoMem[0x49], out = gIoMem[0x4A];
+        const uint8_t in = gIoMem[gMfLineWinIn], out = gIoMem[0x4A];
         sWindowActive = true;
         for (int l = 0; l < 5; ++l) sLayerWinVis[l] = ComputeLayerWinVis(in, out, l);
         sBldEffect = (uint8_t)((sIoBldcnt >> 6) & 3u);

@@ -48,6 +48,8 @@ extern const uint16_t* gMfLineBackdrop;
 // WIN1H of each line (0 where WIN1V leaves the line out), when it doesn't cover
 // the whole screen.
 extern const uint16_t* gMfLineWin1;
+// WININ's byte for it: 0x49, or 0x48 when it is WIN0 (Samus' nervous system).
+extern int gMfLineWinIn;
 
 // Whether the OBJ window (sprites whose shape is a window) says what is seen where.
 extern bool gMfObjWindow;

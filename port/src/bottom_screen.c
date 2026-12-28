@@ -1046,10 +1046,11 @@ static void DrawMenu(View* v)
 
 // ---- interface: drawing ------------------------------------------------------------------
 
+static int sKnownArea = -2; // the one in known and all
+
 bool Port_BottomSnapshot(void)
 {
     const struct PortGameStatus* s = Port_ExtrasStatus();
-    static int sKnownArea = -2;
     static bool sWasTitle = true;
     static bool sFirst = true;
     View* v = &sNow;
@@ -1077,6 +1078,7 @@ bool Port_BottomSnapshot(void)
         // The game's clock and Samus' numbers are of no use there.
         memset(&v->s, 0, sizeof(v->s));
         v->s.area = -1;
+        sKnownArea = -2; // the next map can be another file's
     }
     v->settings = gPortBottomSettings;
 
@@ -1484,6 +1486,7 @@ void Port_BottomStateLoaded(void)
 {
     SetPage(PAGE_MAP);
     sNow.armMissiles = sNow.armBombs = false;
+    sKnownArea = -2;
 }
 
 void Port_BottomSetPaused(bool paused) { sNow.paused = paused; }

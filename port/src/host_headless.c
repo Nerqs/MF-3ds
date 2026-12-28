@@ -234,6 +234,8 @@ static void WriteMemory(uint64_t frame)
     fwrite(gPortPalram, 1, sizeof(gPortPalram), f);
     fwrite(gPortVram, 1, sizeof(gPortVram), f);
     fwrite(gPortOam, 1, sizeof(gPortOam), f);
+    fwrite(gPortEwram, 1, sizeof(gPortEwram), f);
+    fwrite(gPortIwram, 1, sizeof(gPortIwram), f);
     fclose(f);
 }
 

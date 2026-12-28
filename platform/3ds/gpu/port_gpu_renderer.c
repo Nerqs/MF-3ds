@@ -1548,7 +1548,7 @@ void Port_GpuRenderer_DrawFrame(void) {
             bool insidePass = (sp == 0);
             /* Whether this side of a window by lines or sprites has colour effects. */
             const bool effects = (!gMfLineWin1 && !gMfObjWindow) ||
-                                 ((!insidePass ? gIoMem[0x4A] : gMfObjWindow ? gIoMem[0x4B] : gIoMem[0x49]) & 0x20) != 0;
+                                 ((!insidePass ? gIoMem[0x4A] : gMfObjWindow ? gIoMem[0x4B] : gIoMem[gMfLineWinIn]) & 0x20) != 0;
             if (objWindow) {
                 FLUSH_ITEMS();
                 C3D_StencilTest(true, insidePass ? GPU_EQUAL : GPU_NOTEQUAL, 1, 0xFF, 0);
