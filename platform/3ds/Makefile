@@ -11,8 +11,9 @@ DEVKITARM ?= $(DEVKITPRO)/devkitARM
 
 REGION       ?= us
 FORCE_OLD3DS ?= 0
-VERSION      ?= 0.0.15
-TITLE        ?= MF TESTE 15
+VERSION      ?= 0.1.0
+TITLE        ?= MF TESTE 16
+AUTHOR       := Nerqs, kalasyan, tinaut1986, metroidret
 ROOT         := ../..
 BUILD        := build/$(REGION)$(if $(filter 1,$(FORCE_OLD3DS)),-old)$(SUFFIX)
 TARGET       := mf3ds-$(REGION)$(if $(filter 1,$(FORCE_OLD3DS)),-old)$(SUFFIX)
@@ -72,7 +73,7 @@ STATE_OBJ := $(GAME_OBJ) $(call obj,$(call rwildcard,$(ROOT)/port/decomp,*.c)) $
 	linker_glue.c ram_native.c ram_symbols.c region_tables.c sound_data.c)) \
 	$(call obj,$(addprefix $(ROOT)/port/src/,gba_mem.c dma.c bios.c apu.c)) $(DATA_OBJ)
 
-.PHONY: all clean
+.PHONY: all clean cia
 all: $(TARGET).3dsx
 
 $(DATA_LST): $(ROOT)/database.json $(ROOT)/tools/port/gen_assets.py tools/data_list.py
@@ -128,14 +129,37 @@ $(BUILD)/mf3ds.elf: $(OBJS) $(BUILD)/state_id.o mf3ds.ld
 	@$(CC) $(LDFLAGS) @$(BUILD)/objects.rsp $(LIBS) -o $@
 	@$(DEVKITARM)/bin/arm-none-eabi-size $@
 
-$(TARGET).3dsx: $(BUILD)/mf3ds.elf
-	@$(TOOLS)/smdhtool --create "$(TITLE)" "Metroid Fusion 3DS $(VERSION)" "Nerqs, kalasyan, tinaut1986, metroidret" \
-		$(DEVKITPRO)/libctru/default_icon.png $(BUILD)/mf3ds.smdh
+$(BUILD)/mf3ds.smdh: res/icon.png Makefile
+	@mkdir -p $(@D)
+	@$(TOOLS)/smdhtool --create "$(TITLE)" "Metroid Fusion 3DS $(VERSION)" "$(AUTHOR)" res/icon.png $@
+
+$(TARGET).3dsx: $(BUILD)/mf3ds.elf $(BUILD)/mf3ds.smdh
 	@$(TOOLS)/3dsxtool $< $@ --smdh=$(BUILD)/mf3ds.smdh
 	@echo "$@"
 
+# ---- .cia, for the HOME menu (tools/bin: Linux x86-64). Each build is a title of
+# its own, so both can be installed. The last number of VERSION is at most 15.
+UNIQUE_ID    := $(if $(filter 1,$(FORCE_OLD3DS)),0xF54F2,0xF54F1)
+PRODUCT_CODE := $(if $(filter 1,$(FORCE_OLD3DS)),MF3DS-OLD,MF3DS-NEW)
+VERSION_PART  = $(word $(1),$(subst ., ,$(VERSION)))
+MAKEROM       = tools/bin/makerom -rsf res/mf3ds.rsf -target t -exefslogo -elf $(BUILD)/mf3ds.elf -icon $(BUILD)/mf3ds.icn \
+	-banner $(BUILD)/mf3ds.bnr -DAPP_TITLE="$(TITLE)" -DAPP_PRODUCT_CODE=$(PRODUCT_CODE) -DAPP_UNIQUE_ID=$(UNIQUE_ID)
+
+cia: $(TARGET).cia
+$(BUILD)/mf3ds.bnr: res/banner.png res/silence.wav
+	@mkdir -p $(@D)
+	@tools/bin/bannertool makebanner -i res/banner.png -a res/silence.wav -o $@ > /dev/null
+$(BUILD)/mf3ds.icn: res/icon.png Makefile
+	@mkdir -p $(@D)
+	@tools/bin/bannertool makesmdh -s "$(TITLE)" -l "$(TITLE)" -p "$(AUTHOR)" -i res/icon.png -o $@ > /dev/null
+$(TARGET).cia: $(BUILD)/mf3ds.elf $(BUILD)/mf3ds.bnr $(BUILD)/mf3ds.icn res/mf3ds.rsf
+	@$(MAKEROM) -DAPP_ENCRYPTED=false -f cia -o $@ -major $(call VERSION_PART,1) -minor $(call VERSION_PART,2) -micro $(call VERSION_PART,3)
+	@echo "$@"
+$(TARGET).cxi: $(BUILD)/mf3ds.elf $(BUILD)/mf3ds.bnr $(BUILD)/mf3ds.icn res/mf3ds.rsf
+	@$(MAKEROM) -DAPP_ENCRYPTED=false -f cxi -o $@
+
 clean:
-	rm -rf build mf3ds-*.3dsx
+	rm -rf build mf3ds-*.3dsx mf3ds-*.cia mf3ds-*.cxi
 
 $(OBJS): Makefile
 
