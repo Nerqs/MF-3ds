@@ -11,7 +11,7 @@ DEVKITARM ?= $(DEVKITPRO)/devkitARM
 
 REGION       ?= us
 FORCE_OLD3DS ?= 0
-VERSION      ?= 1.0.0
+VERSION      ?= 1.0.1
 TITLE        ?= Metroid Fusion 3DS$(if $(filter 1,$(FORCE_OLD3DS)), Old)
 AUTHOR       := Nerqs, kalasyan, tinaut1986, metroidret
 ROOT         := ../..

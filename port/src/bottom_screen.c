@@ -507,26 +507,6 @@ static void UpdateCamera(View* v)
     v->camY = Middle(y0, y1);
 }
 
-static void ArmButton(const View* v, int y, bool on, bool pressed, int icon, int count)
-{
-    char text[8];
-    const uint32_t* src = sStatus + 17 * 256 + icon;
-
-    // The status page's icon, twice as big, and what is left.
-    Plate(12, y, 44, 34, on, pressed);
-    for (int r = 0; r < 7; r++) {
-        for (int c = 0; c < 9; c++) {
-            const uint32_t p = src[r * 256 + c];
-            // Leave out the green strip it is drawn on.
-            const int red = p & 0xFF, green = p >> 8 & 0xFF, blue = p >> 16 & 0xFF;
-            if (p && !(green > red + 24 && green > blue + 24))
-                Fill(25 + c * 2, y + 6 + r * 2, 2, 2, p);
-        }
-    }
-    snprintf(text, sizeof(text), "%d", count);
-    Small(34 - (int)strlen(text) * 4, y + 21, text, PlateInk(on));
-}
-
 static void Arrow(int x, int y, int dir, bool pressed)
 {
     for (int i = 0; i < 7; i++) {
@@ -572,25 +552,6 @@ static void DrawObjective(const View* v)
             GameChar(x, y, *p, RGB(248, 248, 248), DARK, 1);
             x += GameCharWidth(*p);
         }
-    }
-}
-
-// What the HUD of the top screen shows and the page has no other place for.
-static void DrawEnergy(const View* v)
-{
-    const int x = 104, y = 176, w = 202, h = 25;
-    const int tanks = MinI(v->s.maxEnergy / 100, 20), full = v->s.energy / 100;
-    char text[8];
-
-    Fill(x - 1, y - 1, w + 2, h + 2, PANEL_EDGE);
-    Fill(x, y, w, h, PANEL);
-    Big(x + 8, y + 5, T("ENERGIA", "ENERGY"), CYAN, DARK);
-    snprintf(text, sizeof(text), "%02d", v->s.energy % 100);
-    Big(x + 72, y + 5, text, v->s.energy < 30 ? RGB(248, 72, 72) : RGB(248, 248, 248), DARK);
-    for (int i = 0; i < tanks; i++) {
-        const int tx = x + 96 + i % 10 * 10, ty = y + (tanks > 10 ? 3 + i / 10 * 10 : 8);
-        Fill(tx, ty, 9, 9, PANEL_EDGE);
-        Fill(tx + 1, ty + 1, 7, 7, i < full ? RGB(248, 64, 152) : DARK);
     }
 }
 
@@ -642,6 +603,108 @@ static void DrawTankCounts(const View* v)
     }
 }
 
+// ---- the HUD: a line at the bottom of the map ----
+
+#define HUD_Y 176
+#define HUD_H 25
+#define HUD_MISSILES_X 190
+#define HUD_MISSILES_W 60
+#define HUD_BOMBS_X 252
+#define HUD_BOMBS_W 54
+
+static void HudIcon(int x, int y, bool bomb)
+{
+    static const char* const missile[] = {
+        "kkkk............", "krrrk...........", "kdrrkkkkkkkk....", ".kkwwwwwwkrrkk..", "kggwwwwwwkrrrrk.",
+        "kssggggggkrrrrk.", ".kksssssskddkk..", "kdrrkkkkkkkk....", "krrrk...........", "kkkk............",
+    };
+    static const char* const powerBomb[] = {
+        "....kkkkkk....", "..kkwwggggkk..", ".kwwgkkkkgssk.", ".kwgkyyyyksdk.", "kwgkyywwyyksdk", "kggkywwooyksdk",
+        "kggkyywooyksdk", "kgskyyooyyksdk", ".ksskyyyykddk.", ".ksddkkkkdddk.", "..kkddddddkk..", "....kkkkkk....",
+    };
+    const char* const* art = bomb ? powerBomb : missile;
+    const int rows = bomb ? 12 : 10;
+
+    for (int r = 0; r < rows; r++) {
+        for (int c = 0; art[r][c]; c++) {
+            uint32_t p;
+            switch (art[r][c]) {
+                case 'k': p = RGB(16, 16, 40); break;
+                case 'w': p = RGB(248, 248, 248); break;
+                case 'g': p = RGB(200, 208, 216); break;
+                case 's': p = RGB(136, 144, 160); break;
+                case 'd': p = art == missile ? RGB(160, 16, 80) : RGB(88, 96, 120); break;
+                case 'r': p = RGB(248, 56, 136); break;
+                case 'y': p = RGB(248, 216, 56); break;
+                case 'o': p = RGB(248, 128, 24); break;
+                default: continue;
+            }
+            Dot(x + c, y + r + (bomb ? 0 : 1), p);
+        }
+    }
+}
+
+// Icon and number on one line, a button.
+static void HudArm(int x, int y, int w, int h, bool on, bool pressed, bool bomb, int count)
+{
+    char text[8];
+
+    snprintf(text, sizeof(text), "%d", count);
+    const int inner = 16 + 3 + BigWidth(text), x0 = x + (w - inner) / 2;
+    Plate(x, y, w, h, on, pressed);
+    HudIcon(x0 + bomb, y + (h - 12) / 2, bomb);
+    Big(x0 + 19, y + (h - 15) / 2 - 1, text, PlateInk(on), PlateOutline(on));
+}
+
+static void HudTanks(const View* v, int x, int y)
+{
+    const int tanks = MinI(v->s.maxEnergy / 100, 20), full = v->s.energy / 100;
+    // Up to ten, two rows of five; more are two rows of ten thinner ones.
+    const int perRow = tanks > 10 ? 10 : 5, w = tanks > 10 ? 4 : 8, step = w + 1;
+
+    if (tanks <= 5)
+        y += 4;
+    for (int i = 0; i < tanks; i++) {
+        const int tx = x + i % perRow * step, ty = y + i / perRow * 9;
+        const bool on = i < full;
+        Fill(tx, ty, w, 8, on ? RGB(248, 64, 152) : RGB(56, 72, 120));
+        if (on)
+            Fill(tx, ty, w, 2, RGB(255, 168, 208));
+        else
+            Fill(tx + 1, ty + 1, w - 2, 6, RGB(8, 16, 56));
+    }
+}
+
+// A sunken plate: shows something, isn't a button.
+static void HudGlass(int x, int y, int w, int h)
+{
+    Chamfer(x, y, w, h, 5, RGB(88, 88, 88));
+    Chamfer(x + 1, y + 1, w - 2, h - 2, 5, RGB(168, 192, 184));
+    Chamfer(x + 2, y + 2, w - 4, h - 4, 5, RGB(24, 24, 48));
+    Chamfer(x + 3, y + 3, w - 6, h - 6, 5, RGB(8, 24, 72));
+}
+
+static void HudEnergyNumber(const View* v, int x, int y)
+{
+    char text[8];
+    snprintf(text, sizeof(text), "%02d", v->s.energy % 100);
+    Big(x, y, text, v->s.energy < 30 ? RGB(248, 72, 72) : RGB(248, 248, 248), RGB(0, 24, 64));
+}
+
+static void DrawHud(const View* v)
+{
+    PlateText(14, HUD_Y, 84, HUD_H, v->objective, v->pressed == HIT_OBJECTIVE, T("OBJETIVO", "OBJECTIVE"));
+    if (v->settings.hudBelow && v->s.maxEnergy > 0) {
+        HudGlass(100, HUD_Y, 88, HUD_H);
+        HudEnergyNumber(v, 109, HUD_Y + 4);
+        HudTanks(v, 130, HUD_Y + 4);
+    }
+    if (v->s.items & PORT_ITEM_MISSILES)
+        HudArm(HUD_MISSILES_X, HUD_Y, HUD_MISSILES_W, HUD_H, v->armMissiles, v->pressed == HIT_MISSILES, false, v->s.missiles);
+    if (v->s.items & PORT_ITEM_POWER_BOMBS)
+        HudArm(HUD_BOMBS_X, HUD_Y, HUD_BOMBS_W, HUD_H, v->armBombs, v->pressed == HIT_POWER_BOMBS, true, v->s.powerBombs);
+}
+
 static void DrawMap(const View* v)
 {
     const int cell = 8 * v->zoom;
@@ -669,13 +732,7 @@ static void DrawMap(const View* v)
         Arrow(W / 2 - half - 23, 7, -1, v->pressed == HIT_PREV_AREA);
         Arrow(W / 2 + half + 16, 7, 1, v->pressed == HIT_NEXT_AREA);
     }
-    if (v->s.items & PORT_ITEM_MISSILES)
-        ArmButton(v, 36, v->armMissiles, v->pressed == HIT_MISSILES, 97, v->s.missiles);
-    if (v->s.items & PORT_ITEM_POWER_BOMBS)
-        ArmButton(v, 74, v->armBombs, v->pressed == HIT_POWER_BOMBS, 169, v->s.powerBombs);
-    if (v->settings.hudBelow && v->s.maxEnergy > 0)
-        DrawEnergy(v);
-    PlateText(14, 176, 84, 25, v->objective, v->pressed == HIT_OBJECTIVE, T("OBJETIVO", "OBJECTIVE"));
+    DrawHud(v);
     if (v->objective)
         DrawObjective(v);
 }
@@ -1301,9 +1358,9 @@ static int HitTest(int x, int y)
     if (v->page == PAGE_MAP) {
         if (y < 26 && x >= 60 && x < 260)
             return x < W / 2 ? HIT_PREV_AREA : HIT_NEXT_AREA;
-        if ((v->s.items & PORT_ITEM_MISSILES) && In(x, y, 4, 32, 58, 40))
+        if ((v->s.items & PORT_ITEM_MISSILES) && In(x, y, HUD_MISSILES_X - 1, HUD_Y - 6, HUD_MISSILES_W + 2, HUD_H + 10))
             return HIT_MISSILES;
-        if ((v->s.items & PORT_ITEM_POWER_BOMBS) && In(x, y, 4, 72, 58, 42))
+        if ((v->s.items & PORT_ITEM_POWER_BOMBS) && In(x, y, HUD_BOMBS_X - 1, HUD_Y - 6, HUD_BOMBS_W + 6, HUD_H + 10))
             return HIT_POWER_BOMBS;
         if (In(x, y, 8, 168, 96, 40))
             return HIT_OBJECTIVE;
