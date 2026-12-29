@@ -23,6 +23,7 @@
 #include "oam.h"
 
 #include "constants/room.h"
+#include "constants/samus.h"
 #include "constants/sprite.h"
 
 #include "data/clipdata_data.h"
@@ -31,6 +32,7 @@
 #include "structs/clipdata.h"
 #include "structs/connection.h"
 #include "structs/room.h"
+#include "structs/samus.h"
 #include "structs/scroll.h"
 #include "structs/sprite.h"
 
@@ -215,6 +217,19 @@ static void BehindEdges(s32 left, s32 right, s32 top, s32 bottom, s32* pLeft, s3
     *pRight = sRight;
 }
 
+// End of the HUD when a fade drew it by itself: going through a door the game
+// clears the sprites and draws only the HUD again (ColorFadingProcess), and it
+// stays there until the next room appears. 0 if the first sprites aren't the HUD's.
+static s32 DoorHudEnd(void)
+{
+    // The two halves of the energy bar always come first (HudDrawOam).
+    if (gOamData[0].split.tileNum != 0x50 || gOamData[0].split.paletteNum != 3 ||
+        gOamData[1].split.tileNum != 0x54 || gOamData[1].split.paletteNum != 3)
+        return 0;
+    // Then missiles and power bombs, if Samus has them, and the map's two.
+    return 4 + ((gEquipment.weaponsStatus & MBF_ANY_MISSILE) != 0) + ((gEquipment.weaponsStatus & MBF_POWER_BOMBS) != 0);
+}
+
 void Port_WideInGameFrame(s32 hudEnd, s32 drewOam)
 {
     static u8 sTags[OAM_BUFFER_DATA_SIZE];
@@ -231,8 +246,10 @@ void Port_WideInGameFrame(s32 hudEnd, s32 drewOam)
 
     // The HUD only on the touch screen: its sprites are switched off. The game
     // makes them again on every frame.
-    if (drewOam && Port_HudBelow())
+    if (Port_HudBelow())
     {
+        if (!drewOam)
+            hudEnd = DoorHudEnd();
         for (i = 0; i < hudEnd; i++)
             *(u16*)&gOamData[i] = 0x200; // not drawn (GBA attribute 0)
     }
