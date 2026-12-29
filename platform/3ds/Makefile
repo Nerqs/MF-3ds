@@ -11,7 +11,7 @@ DEVKITARM ?= $(DEVKITPRO)/devkitARM
 
 REGION       ?= us
 FORCE_OLD3DS ?= 0
-VERSION      ?= 1.0.1
+VERSION      ?= 1.0.2
 TITLE        ?= Metroid Fusion 3DS$(if $(filter 1,$(FORCE_OLD3DS)), Old)
 AUTHOR       := Nerqs, kalasyan, tinaut1986, metroidret
 ROOT         := ../..
@@ -40,7 +40,7 @@ PPUFLAGS  := $(COMMON) -std=gnu11 -Wall -Wno-unused-function -Wno-unknown-pragma
 GPUFLAGS  := $(COMMON) -std=gnu11 -Wall -Wno-unused-parameter -Wno-unused-function -Wno-unused-variable \
 	-Wno-unused-but-set-variable -Wno-implicit-function-declaration -D__3DS__ -include gpu/mf_shim.h -Igpu -I$(BUILD)/shaders \
 	-I$(DEVKITPRO)/libctru/include
-LDFLAGS   := -specs=$(BUILD)/mf3ds.specs -g $(ARCH) -Wl,--gc-sections -Wl,--no-enum-size-warning -Wl,-Map,$(BUILD)/mf3ds.map
+LDFLAGS   := -specs=$(BUILD)/mf3ds.specs -g $(ARCH) -Wl,--gc-sections -Wl,--wrap=Port_DmaSet -Wl,--no-enum-size-warning -Wl,-Map,$(BUILD)/mf3ds.map
 LIBS      := -L$(DEVKITPRO)/libctru/lib -lcitro2d -lcitro3d -lctru -lm
 
 rwildcard = $(foreach d,$(wildcard $(1:=/*)),$(call rwildcard,$d,$2) $(filter $(subst *,%,$2),$d))
@@ -53,7 +53,7 @@ DATA_LST := $(BUILD)/data.mk
 GAME_ALL := $(filter-out $(ROOT)/src/status_screen.c,$(call rwildcard,$(ROOT)/src,*.c))
 GAME_SRC := $(filter-out $(DATA_FROM),$(GAME_ALL))
 DECOMP   := $(call rwildcard,$(ROOT)/port/decomp,*.c) $(wildcard $(ROOT)/port/game/*.c)
-PORT_SRC := $(addprefix $(ROOT)/port/src/,assets.c sha1.c gba_mem.c dma.c bios.c apu.c frame.c main.c warp.c \
+PORT_SRC := $(addprefix $(ROOT)/port/src/,assets.c sha1.c gba_mem.c dma.c gba_address.c bios.c apu.c frame.c main.c warp.c \
 	widescreen.c savestate.c extras.c bottom_screen.c) $(wildcard source/*.c)
 PPU_SRC  := $(wildcard ppu/src/*.c)
 GPU_SRC  := $(wildcard gpu/*.c)

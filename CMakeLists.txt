@@ -118,6 +118,7 @@ add_library(mf_port STATIC
     port/src/sha1.c
     port/src/gba_mem.c
     port/src/dma.c
+    port/src/gba_address.c
     port/src/bios.c
     port/src/apu.c
     port/src/frame.c
@@ -147,6 +148,8 @@ if(NOT ANDROID)
     endif()
 endif()
 target_link_libraries(mf_port PUBLIC m)
+# port/src/gba_address.c stands between the game and Port_DmaSet.
+target_link_options(mf_port INTERFACE -Wl,--wrap=Port_DmaSet)
 if(ANDROID)
     target_link_libraries(mf_port PUBLIC log)
 endif()
